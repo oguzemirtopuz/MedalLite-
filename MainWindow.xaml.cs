@@ -1,4 +1,4 @@
-using System.Collections.ObjectModel;
+﻿using System.Collections.ObjectModel;
 using System.Diagnostics;
 using System.Drawing;
 using System.IO;
@@ -54,6 +54,20 @@ public partial class MainWindow : Window
         SetupTrayIcon();
         Loaded += MainWindow_Loaded;
         Closing += MainWindow_Closing;
+
+        // Pencere odağı kaybeder, küçülür veya gizlenirse video her koşulda duraklar
+        Deactivated += (_, _) => PausePlayer("odak kaybi");
+        StateChanged += (_, _) => { if (WindowState == WindowState.Minimized) PausePlayer("kucultme"); };
+        IsVisibleChanged += (_, _) => { if (!IsVisible) PausePlayer("gizleme"); };
+    }
+
+    private void PausePlayer(string reason)
+    {
+        if (!_isPlaying) return;
+        try { Player.Pause(); } catch { }
+        _isPlaying = false;
+        BtnPlayPause.Content = "▶";
+        DiagLog.Write($"PAUSE ({reason})");
     }
 
     private void MainWindow_Loaded(object sender, RoutedEventArgs e)
@@ -380,9 +394,20 @@ public partial class MainWindow : Window
 
             Player.Source = new Uri(item.FullPath);
             Player.Volume = VolumeSlider.Value;
-            Player.Play();
-            _isPlaying = true;
-            BtnPlayPause.Content = "⏸";
+            // Uygulama önde değilse (odak oyundaysa) asla otomatik oynatma
+            if (IsActive)
+            {
+                DiagLog.Write($"PLAY {item.FileName}");
+                Player.Play();
+                _isPlaying = true;
+                BtnPlayPause.Content = "⏸";
+            }
+            else
+            {
+                Player.Pause();
+                _isPlaying = false;
+                BtnPlayPause.Content = "▶";
+            }
             _seekTimer.Start();
         }
         else

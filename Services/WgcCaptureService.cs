@@ -1,4 +1,4 @@
-using System.Diagnostics;
+﻿using System.Diagnostics;
 using System.IO.Pipes;
 using System.Runtime.InteropServices;
 using Vortice.Direct3D;
@@ -32,6 +32,7 @@ public sealed class WgcCaptureService : IDisposable
     private byte[] _latestFrame = Array.Empty<byte>();
     private byte[] _writeFrame = Array.Empty<byte>();
     private bool _hasFrame;
+    private int _arrived; // son log aralığında WGC'den gelen kare sayısı
     private readonly ManualResetEventSlim _firstFrameEvent = new(false);
 
     private Thread? _pumpThread;
@@ -208,6 +209,7 @@ public sealed class WgcCaptureService : IDisposable
                         }
                     }
                     _hasFrame = true;
+                    Interlocked.Increment(ref _arrived);
                 }
 
                 if (!_firstFrameEvent.IsSet)
@@ -241,6 +243,10 @@ public sealed class WgcCaptureService : IDisposable
             var sw = Stopwatch.StartNew();
             double frameIntervalMs = 1000.0 / _fps;
             long frameIndex = 0;
+            var statSw = Stopwatch.StartNew();
+            var writeSw = new Stopwatch();
+            int written = 0;
+            double maxWriteMs = 0;
 
             while (!_cts.IsCancellationRequested && _pipeServer.IsConnected)
             {
@@ -251,7 +257,10 @@ public sealed class WgcCaptureService : IDisposable
                         Buffer.BlockCopy(_latestFrame, 0, _writeFrame, 0, _writeFrame.Length);
                     }
 
+                    writeSw.Restart();
                     _pipeServer.Write(_writeFrame, 0, _writeFrame.Length);
+                    maxWriteMs = Math.Max(maxWriteMs, writeSw.Elapsed.TotalMilliseconds);
+                    written++;
                 }
 
                 frameIndex++;
@@ -267,8 +276,18 @@ public sealed class WgcCaptureService : IDisposable
                     Thread.SpinWait(20);
                 }
 
-                // Çok geride kalındıysa (ör. sistem uykusu) sayacı sıfırla
-                if (sw.Elapsed.TotalMilliseconds - targetMs > 200.0)
+                if (statSw.Elapsed.TotalSeconds >= 1.0)
+                {
+                    var arrived = Interlocked.Exchange(ref _arrived, 0);
+                    DiagLog.Write($"wgc={arrived} yazilan={written} maxYazma={maxWriteMs:F0}ms");
+                    written = 0;
+                    maxWriteMs = 0;
+                    statSw.Restart();
+                }
+
+                // Yalnızca sistem uykusu gibi uzun kesintide sıfırla. Kısa gecikmede kare atlamak
+                // videoyu sesten kısa yapar (rawvideo'da zaman = kare sayısı).
+                if (sw.Elapsed.TotalMilliseconds - targetMs > 5000.0)
                 {
                     sw.Restart();
                     frameIndex = 0;

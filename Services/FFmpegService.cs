@@ -1,4 +1,4 @@
-using System.Diagnostics;
+﻿using System.Diagnostics;
 using System.Drawing;
 using System.Drawing.Imaging;
 using System.IO;
@@ -189,6 +189,9 @@ public sealed class FFmpegService : IDisposable
                 // Windows Oyun Modu / %99 GPU oyun yükünde ddagrab yakalama döngüsünün aç kalmasını önle
                 try { proc.PriorityClass = ProcessPriorityClass.High; } catch { }
                 EnableHighResTimer();
+                RaiseGpuPriority(Process.GetCurrentProcess(), "MedalLite");
+                RaiseGpuPriority(proc, "ffmpeg");
+                DiagLog.Write($"KAYIT {args}");
 
                 proc.BeginErrorReadLine();
                 AttachToKillOnCloseJob(proc);
@@ -218,6 +221,20 @@ public sealed class FFmpegService : IDisposable
 
     [System.Runtime.InteropServices.DllImport("winmm.dll")]
     private static extern uint timeEndPeriod(uint uPeriod);
+
+    [System.Runtime.InteropServices.DllImport("gdi32.dll")]
+    private static extern int D3DKMTSetProcessSchedulingPriorityClass(IntPtr hProcess, int priority);
+
+    // OBS'in kullandığı süreç düzeyinde GPU önceliği (4 = High). Yönetici izni gerekebilir.
+    private static void RaiseGpuPriority(Process p, string name)
+    {
+        try
+        {
+            var status = D3DKMTSetProcessSchedulingPriorityClass(p.Handle, 4);
+            DiagLog.Write($"GPU onceligi {name}: 0x{status:X8}");
+        }
+        catch (Exception ex) { DiagLog.Write($"GPU onceligi {name}: {ex.Message}"); }
+    }
 
     private void EnableHighResTimer()
     {
@@ -339,10 +356,9 @@ public sealed class FFmpegService : IDisposable
         var sourceHeight = useWgc && wgc != null ? wgc.Height : GetPhysicalPrimaryScreenHeight();
         if (useWgc)
         {
+            // Ölçekleme yoksa BGRA doğrudan NVENC'e gider; renk dönüşümü CPU yerine GPU'da yapılır
             if (targetHeight.HasValue && targetHeight.Value < sourceHeight)
                 sb.Append($"-vf \"scale=-2:{targetHeight.Value},format=yuv420p\" ");
-            else
-                sb.Append("-vf \"format=yuv420p\" ");
         }
         else if (targetHeight.HasValue && targetHeight.Value < sourceHeight)
         {
