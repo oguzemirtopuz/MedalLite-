@@ -13,6 +13,7 @@ namespace MedalLite.Services;
 public sealed class FFmpegService : IDisposable
 {
     private Process? _recorderProcess;
+    private IntPtr _jobHandle = IntPtr.Zero;
     private WasapiLoopbackService? _wasapiLoopback;
     private AppConfig _config;
     private readonly object _lock = new();
@@ -179,6 +180,7 @@ public sealed class FFmpegService : IDisposable
                 }
 
                 proc.BeginErrorReadLine();
+                AttachToKillOnCloseJob(proc);
                 _recorderProcess = proc;
                 _lastError = string.Empty;
                 RecordingStateChanged?.Invoke(true);
@@ -346,6 +348,49 @@ public sealed class FFmpegService : IDisposable
         {
             return Screen.PrimaryScreen?.Bounds.Height ?? 1080;
         }
+    }
+
+    [System.Runtime.InteropServices.DllImport("kernel32.dll", CharSet = System.Runtime.InteropServices.CharSet.Unicode)]
+    private static extern IntPtr CreateJobObject(IntPtr lpJobAttributes, string? lpName);
+
+    [System.Runtime.InteropServices.DllImport("kernel32.dll", SetLastError = true)]
+    private static extern bool SetInformationJobObject(IntPtr hJob, int infoType, IntPtr lpJobObjectInfo, uint cbJobObjectInfoLength);
+
+    [System.Runtime.InteropServices.DllImport("kernel32.dll", SetLastError = true)]
+    private static extern bool AssignProcessToJobObject(IntPtr hJob, IntPtr hProcess);
+
+    [System.Runtime.InteropServices.DllImport("kernel32.dll", SetLastError = true)]
+    private static extern bool CloseHandle(IntPtr hObject);
+
+    // MedalLite beklenmedik şekilde kapanırsa FFmpeg'in arka planda yetim kalmasını önler
+    private void AttachToKillOnCloseJob(Process proc)
+    {
+        try
+        {
+            if (_jobHandle == IntPtr.Zero)
+            {
+                _jobHandle = CreateJobObject(IntPtr.Zero, null);
+                if (_jobHandle != IntPtr.Zero)
+                {
+                    // JOBOBJECT_EXTENDED_LIMIT_INFORMATION (x64 boyutu: 144 byte, LimitFlags offset: 16)
+                    var info = new byte[144];
+                    BitConverter.GetBytes(0x00002000).CopyTo(info, 16); // JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE
+                    var ptr = System.Runtime.InteropServices.Marshal.AllocHGlobal(info.Length);
+                    try
+                    {
+                        System.Runtime.InteropServices.Marshal.Copy(info, 0, ptr, info.Length);
+                        SetInformationJobObject(_jobHandle, 9, ptr, (uint)info.Length);
+                    }
+                    finally
+                    {
+                        System.Runtime.InteropServices.Marshal.FreeHGlobal(ptr);
+                    }
+                }
+            }
+            if (_jobHandle != IntPtr.Zero)
+                AssignProcessToJobObject(_jobHandle, proc.Handle);
+        }
+        catch { }
     }
 
     public void StopRecording()
@@ -561,5 +606,10 @@ public sealed class FFmpegService : IDisposable
     public void Dispose()
     {
         StopRecording();
+        if (_jobHandle != IntPtr.Zero)
+        {
+            try { CloseHandle(_jobHandle); } catch { }
+            _jobHandle = IntPtr.Zero;
+        }
     }
 }

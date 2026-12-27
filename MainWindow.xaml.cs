@@ -533,6 +533,14 @@ public partial class MainWindow : Window
         return dialog.ShowDialog() == true ? tb.Text : null;
     }
 
+    private void BtnOpenExternal_Click(object sender, RoutedEventArgs e)
+    {
+        if (ClipListBox.SelectedItem is not ClipItem item || !File.Exists(item.FullPath)) return;
+        StopPlayer();
+        BtnPlayPause.Content = "▶";
+        Process.Start(new ProcessStartInfo(item.FullPath) { UseShellExecute = true });
+    }
+
     private void BtnOpenFolder_Click(object sender, RoutedEventArgs e)
     {
         if (ClipListBox.SelectedItem is not ClipItem item || !File.Exists(item.FullPath)) return;

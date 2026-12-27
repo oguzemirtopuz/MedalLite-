@@ -172,6 +172,7 @@
 
                         <MediaElement x:Name="Player" LoadedBehavior="Manual" UnloadedBehavior="Stop"
                                       Stretch="Uniform" Visibility="Collapsed"
+                                      RenderOptions.BitmapScalingMode="LowQuality"
                                       MediaOpened="Player_MediaOpened"
                                       MediaEnded="Player_MediaEnded"/>
 
@@ -224,6 +225,7 @@
                         <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
                             <Button x:Name="BtnFavorite" Content="☆ Favori" Style="{StaticResource DarkButton}" Margin="0,0,8,0" Click="BtnFavorite_Click"/>
                             <Button Content="Adlandır" Style="{StaticResource DarkButton}" Margin="0,0,8,0" Click="BtnRename_Click"/>
+                            <Button Content="Oynatıcıda Aç" Style="{StaticResource DarkButton}" Margin="0,0,8,0" Click="BtnOpenExternal_Click" ToolTip="Windows Medya Oynatıcı / VLC ile aç"/>
                             <Button Content="Klasörde Göster" Style="{StaticResource DarkButton}" Margin="0,0,8,0" Click="BtnOpenFolder_Click"/>
                             <Button Content="Sil" Style="{StaticResource DarkButton}" Foreground="#F87171" Click="BtnDelete_Click"/>
                         </StackPanel>
