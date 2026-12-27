@@ -77,7 +77,7 @@ public sealed class FFmpegService : IDisposable
             if (proc == null) return devices;
 
             var stderr = proc.StandardError.ReadToEnd();
-            proc.WaitForExit(5000);
+            proc.WaitForExit(8000);
 
             var regex = new Regex("\"([^\"]+)\"\\s+\\(audio\\)");
             foreach (Match match in regex.Matches(stderr))
@@ -113,7 +113,7 @@ public sealed class FFmpegService : IDisposable
             EnsureDirectories();
             CleanBuffer();
 
-            var args = BuildRecorderArguments();
+            var args = BuildRecorderArguments(out var skippedWarning);
             try
             {
                 var psi = new ProcessStartInfo
@@ -144,6 +144,7 @@ public sealed class FFmpegService : IDisposable
 
                 proc.Exited += (_, _) =>
                 {
+                    string? errorToShow = null;
                     lock (_lock)
                     {
                         if (ReferenceEquals(_recorderProcess, proc))
@@ -153,10 +154,15 @@ public sealed class FFmpegService : IDisposable
                             lock (errTail)
                                 tail = string.Join(" | ", errTail);
                             if (!string.IsNullOrWhiteSpace(tail))
+                            {
                                 _lastError = tail;
+                                errorToShow = tail;
+                            }
                         }
                     }
                     RecordingStateChanged?.Invoke(false);
+                    if (!string.IsNullOrWhiteSpace(errorToShow))
+                        StatusMessage?.Invoke($"Kayıt hatası: {errorToShow}");
                 };
 
                 if (!proc.Start())
@@ -169,7 +175,10 @@ public sealed class FFmpegService : IDisposable
                 _recorderProcess = proc;
                 _lastError = string.Empty;
                 RecordingStateChanged?.Invoke(true);
-                StatusMessage?.Invoke($"Arka plan kaydı aktif ({_config.Resolution} {_config.FrameRate} FPS • NVENC).");
+                var status = $"Arka plan kaydı aktif ({_config.Resolution} {_config.FrameRate} FPS • NVENC).";
+                if (!string.IsNullOrWhiteSpace(skippedWarning))
+                    status += $" {skippedWarning}";
+                StatusMessage?.Invoke(status);
                 return true;
             }
             catch (Exception ex)
@@ -181,7 +190,7 @@ public sealed class FFmpegService : IDisposable
         }
     }
 
-    private string BuildRecorderArguments()
+    private string BuildRecorderArguments(out string? skippedWarning)
     {
         var sb = new StringBuilder();
         var segSec = Math.Clamp(_config.SegmentDurationSeconds, 1, 5);
@@ -195,8 +204,22 @@ public sealed class FFmpegService : IDisposable
         // Görüntü girişi: DXGI Desktop Duplication (masaüstü + oyunlarda düşük CPU/RAM)
         sb.Append($"-f lavfi -i \"ddagrab=framerate={fps}:draw_mouse=1\" ");
 
+        var availableDevices = ListAudioDevices(_config.FfmpegPath);
         var useDesktop = _config.RecordDesktopAudio && !string.IsNullOrWhiteSpace(_config.DesktopAudioDevice);
         var useMic = _config.RecordMicrophone && !string.IsNullOrWhiteSpace(_config.MicrophoneDevice);
+
+        var skipped = new List<string>();
+        if (useDesktop && !availableDevices.Contains(_config.DesktopAudioDevice))
+        {
+            useDesktop = false;
+            skipped.Add("Masaüstü sesi bulunamadı");
+        }
+        if (useMic && !availableDevices.Contains(_config.MicrophoneDevice))
+        {
+            useMic = false;
+            skipped.Add("Mikrofon bulunamadı");
+        }
+        skippedWarning = skipped.Count > 0 ? $"({string.Join(", ", skipped)} - atlandı)" : null;
 
         if (useDesktop)
             sb.Append($"-f dshow -thread_queue_size 512 -i \"audio={_config.DesktopAudioDevice}\" ");
