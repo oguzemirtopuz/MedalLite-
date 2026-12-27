@@ -33,6 +33,7 @@ public sealed class FFmpegService : IDisposable
     public event Action<string>? StatusMessage;
 
     public string BufferDir => Path.Combine(_config.OutputDirectory, ".buffer");
+    public string SessionBufferDir => Path.Combine(BufferDir, $"s_{Environment.ProcessId}");
     public string ThumbsDir => Path.Combine(_config.OutputDirectory, ".thumbs");
 
     public FFmpegService(AppConfig config)
@@ -51,6 +52,7 @@ public sealed class FFmpegService : IDisposable
     {
         Directory.CreateDirectory(_config.OutputDirectory);
         Directory.CreateDirectory(BufferDir);
+        Directory.CreateDirectory(SessionBufferDir);
         Directory.CreateDirectory(ThumbsDir);
     }
 
@@ -300,8 +302,8 @@ public sealed class FFmpegService : IDisposable
         if (useDesktop || useMic)
             sb.Append("-c:a aac -b:a 160k -ar 48000 -ac 2 ");
 
-        // Ring buffer segment çıkışı: zaman damgalarını sıfırlama (-reset_timestamps 0) ki birleştirmede 2 sn'lik tekrar/atlama olmasın
-        var segPattern = Path.Combine(BufferDir, "seg_%05d.ts").Replace('\\', '/');
+        // Ring buffer segment çıkışı: bu oturuma özel klasörde zaman damgalarını sıfırlamadan yaz
+        var segPattern = Path.Combine(SessionBufferDir, "seg_%05d.ts").Replace('\\', '/');
         sb.Append($"-f segment -segment_time {segSec} -segment_wrap {wrapCount} \"{segPattern}\"");
 
         return sb.ToString();
@@ -392,6 +394,11 @@ public sealed class FFmpegService : IDisposable
             {
                 try { File.Delete(file); } catch { }
             }
+            foreach (var dir in Directory.GetDirectories(BufferDir, "s_*"))
+            {
+                try { Directory.Delete(dir, true); } catch { }
+            }
+            Directory.CreateDirectory(SessionBufferDir);
         }
         catch { }
     }
@@ -417,7 +424,7 @@ public sealed class FFmpegService : IDisposable
             var neededCount = Math.Max(1, (int)Math.Ceiling((double)durationSeconds / segSec));
 
             var cutoffUtc = DateTime.UtcNow.AddSeconds(-(durationSeconds + 20));
-            var allSegments = Directory.GetFiles(BufferDir, "seg_*.ts")
+            var allSegments = Directory.GetFiles(SessionBufferDir, "seg_*.ts")
                 .Select(p => new FileInfo(p))
                 .Where(f => f.Length > 1024 && f.LastWriteTimeUtc >= cutoffUtc)
                 .OrderBy(f => f.LastWriteTimeUtc)
@@ -439,7 +446,7 @@ public sealed class FFmpegService : IDisposable
 
             var timestamp = DateTime.Now.ToString("yyyy-MM-dd_HH-mm-ss");
             var outputFile = Path.Combine(_config.OutputDirectory, $"Klip_{timestamp}.mp4");
-            concatListPath = Path.Combine(BufferDir, $"concat_{Guid.NewGuid():N}.txt");
+            concatListPath = Path.Combine(SessionBufferDir, $"concat_{Guid.NewGuid():N}.txt");
 
             // FFmpeg concat listesi (BOM'suz UTF-8 gerekir, aksi halde FFmpeg ilk satırı reddeder)
             var lines = selected.Select(f => $"file '{f.FullName.Replace("\\", "/").Replace("'", "'\\''")}'");
@@ -535,10 +542,13 @@ public sealed class FFmpegService : IDisposable
         using var proc = Process.Start(psi);
         if (proc == null) return false;
 
+        // Boru dolup FFmpeg'i kilitlememesi için stderr'i arka planda boşalt
+        var stderrTask = proc.StandardError.ReadToEndAsync();
         using var cts = new CancellationTokenSource(timeoutMs);
         try
         {
-            await proc.WaitForExitAsync(cts.Token);
+            await proc.WaitForExitAsync(cts.Token).ConfigureAwait(false);
+            await stderrTask.ConfigureAwait(false);
             return proc.ExitCode == 0;
         }
         catch (OperationCanceledException)

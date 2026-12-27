@@ -143,11 +143,15 @@ public partial class MainWindow : Window
         };
     }
 
+    public void BringToFront() => ShowFromTray();
+
     private void ShowFromTray()
     {
         Show();
         WindowState = WindowState.Normal;
         Activate();
+        Topmost = true;
+        Topmost = false;
         ReloadClips();
     }
 
@@ -201,8 +205,22 @@ public partial class MainWindow : Window
 
     private async Task TriggerClipAsync()
     {
-        Dispatcher.Invoke(() => SetFooterStatus($"Son {_config.ClipDurationSeconds} sn klip kaydediliyor..."));
-        var savedPath = await _ffmpeg.SaveClipAsync(_config.ClipDurationSeconds);
+        Dispatcher.Invoke(() =>
+        {
+            BtnClipNow.IsEnabled = false;
+            SetFooterStatus($"Son {_config.ClipDurationSeconds} sn klip kaydediliyor...");
+        });
+
+        string? savedPath = null;
+        try
+        {
+            savedPath = await Task.Run(() => _ffmpeg.SaveClipAsync(_config.ClipDurationSeconds));
+        }
+        finally
+        {
+            Dispatcher.Invoke(() => BtnClipNow.IsEnabled = true);
+        }
+
         Dispatcher.Invoke(() =>
         {
             if (savedPath != null)
