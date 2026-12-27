@@ -29,5 +29,5 @@ metadata.json
 *.mp4
 *.mkv
 *.ts
-!preview.mp4
-!preview.gif
+preview.gif
+preview.mp4
