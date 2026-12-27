@@ -1,11 +1,12 @@
 using System.Collections.Concurrent;
+using System.Diagnostics;
 using System.IO.Pipes;
 using NAudio.Wave;
 
 namespace MedalLite.Services;
 
-// Windows WASAPI Loopback ile ekstra sürücü gerektirmeden masaüstü/oyun/Discord sesini yakalar
-// ve isimlendirilmiş boru (named pipe) üzerinden FFmpeg'e kesintisiz s16le PCM olarak aktarır.
+// Windows WASAPI Loopback ile masaüstü/oyun/Discord sesini yakalar ve
+// Stopwatch tabanlı örnek-saat (sample-clock) senkronizasyonu ile FFmpeg'e kaymasız aktarır.
 public sealed class WasapiLoopbackService : IDisposable
 {
     private readonly string _pipeName;
@@ -15,9 +16,8 @@ public sealed class WasapiLoopbackService : IDisposable
     private readonly ConcurrentQueue<byte[]> _audioQueue = new();
     private readonly int _outputChannels;
     private readonly int _sampleRate;
-    private readonly byte[] _silenceChunk;
+    private readonly int _bytesPerFrame;
     private readonly Task _pumpTask;
-    private long _lastRealAudioTickUtc;
     private volatile bool _connected;
     private bool _disposed;
 
@@ -41,15 +41,11 @@ public sealed class WasapiLoopbackService : IDisposable
         var fmt = _capture.WaveFormat;
         _sampleRate = fmt.SampleRate;
         _outputChannels = Math.Clamp(fmt.Channels, 1, 2);
-
-        // 20 ms sessizlik tamponu (s16le)
-        var framesPer20Ms = Math.Max(1, _sampleRate / 50);
-        _silenceChunk = new byte[framesPer20Ms * _outputChannels * 2];
+        _bytesPerFrame = _outputChannels * 2; // s16le
 
         _capture.DataAvailable += OnDataAvailable;
         _capture.RecordingStopped += (_, _) => _cts.Cancel();
 
-        // Tek bir yazıcı görev: veri çakışmasını ve kesik/takılmalı sesi tamamen önler
         _pumpTask = Task.Run(RunPumpAsync);
     }
 
@@ -59,35 +55,45 @@ public sealed class WasapiLoopbackService : IDisposable
         {
             await _pipeServer.WaitForConnectionAsync(_cts.Token).ConfigureAwait(false);
             _connected = true;
-            _lastRealAudioTickUtc = Environment.TickCount64;
+
+            var sw = Stopwatch.StartNew();
+            long framesSent = 0;
+            var silenceBuffer = new byte[_sampleRate / 10 * _bytesPerFrame]; // maks 100 ms tek seferde
+
             _capture.StartRecording();
 
             while (!_cts.IsCancellationRequested && _pipeServer.IsConnected)
             {
-                bool wroteAny = false;
+                // 1. Gerçek WASAPI ses verilerini sırayla gönder
                 while (_audioQueue.TryDequeue(out var chunk))
                 {
                     if (!_pipeServer.IsConnected || _cts.IsCancellationRequested)
                         return;
                     await _pipeServer.WriteAsync(chunk, 0, chunk.Length, _cts.Token).ConfigureAwait(false);
-                    wroteAny = true;
+                    framesSent += chunk.Length / _bytesPerFrame;
                 }
 
-                if (wroteAny)
+                // 2. Duvar saatine (Stopwatch) göre kaç kare gönderilmiş olmalıydı?
+                long expectedFrames = (long)(sw.Elapsed.TotalSeconds * _sampleRate);
+                long deficitFrames = expectedFrames - framesSent;
+
+                // Yalnızca gerçek ses 40 ms'den fazla gerideyse (sessiz anlarda) tam eksik kadar sessizlik doldur
+                long minGapFrames = _sampleRate / 25; // 40 ms
+                if (deficitFrames >= minGapFrames)
                 {
-                    // Kuyruktan gerçek ses yazıldıysa hemen beklemeden kısa bir nefes ver
-                    await Task.Delay(5, _cts.Token).ConfigureAwait(false);
-                    continue;
+                    long framesToPad = deficitFrames - (_sampleRate / 100); // 10 ms pay bırak
+                    while (framesToPad > 0 && !_cts.IsCancellationRequested && _pipeServer.IsConnected)
+                    {
+                        int maxFramesInBuf = silenceBuffer.Length / _bytesPerFrame;
+                        int batchFrames = (int)Math.Min(framesToPad, maxFramesInBuf);
+                        int batchBytes = batchFrames * _bytesPerFrame;
+                        await _pipeServer.WriteAsync(silenceBuffer, 0, batchBytes, _cts.Token).ConfigureAwait(false);
+                        framesSent += batchFrames;
+                        framesToPad -= batchFrames;
+                    }
                 }
 
-                // Gerçek ses akarken araya ASLA sessizlik sokma:
-                // yalnızca >= 250 ms boyunca hiç WASAPI verisi gelmediyse sessizlik gönder (tam sessiz ortam)
-                if (Environment.TickCount64 - Interlocked.Read(ref _lastRealAudioTickUtc) >= 250)
-                {
-                    await _pipeServer.WriteAsync(_silenceChunk, 0, _silenceChunk.Length, _cts.Token).ConfigureAwait(false);
-                }
-
-                await Task.Delay(15, _cts.Token).ConfigureAwait(false);
+                await Task.Delay(10, _cts.Token).ConfigureAwait(false);
             }
         }
         catch (OperationCanceledException)
@@ -116,9 +122,7 @@ public sealed class WasapiLoopbackService : IDisposable
             var pcm16 = ConvertToS16Le(e.Buffer, e.BytesRecorded, fmt, _outputChannels);
             if (pcm16.Length > 0)
             {
-                Interlocked.Exchange(ref _lastRealAudioTickUtc, Environment.TickCount64);
-                // Aşırı bellek birikmesini önle (en fazla ~2 saniye tampon)
-                if (_audioQueue.Count > 200)
+                if (_audioQueue.Count > 150)
                     _audioQueue.TryDequeue(out _);
                 _audioQueue.Enqueue(pcm16);
             }

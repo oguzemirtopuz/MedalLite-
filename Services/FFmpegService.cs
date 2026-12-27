@@ -300,9 +300,9 @@ public sealed class FFmpegService : IDisposable
         if (useDesktop || useMic)
             sb.Append("-c:a aac -b:a 160k -ar 48000 -ac 2 ");
 
-        // Ring buffer segment çıkışı (.ts dosyaları bozulmaya karşı en dayanıklı formattır)
+        // Ring buffer segment çıkışı: zaman damgalarını sıfırlama (-reset_timestamps 0) ki birleştirmede 2 sn'lik tekrar/atlama olmasın
         var segPattern = Path.Combine(BufferDir, "seg_%05d.ts").Replace('\\', '/');
-        sb.Append($"-f segment -segment_time {segSec} -segment_wrap {wrapCount} -reset_timestamps 1 \"{segPattern}\"");
+        sb.Append($"-f segment -segment_time {segSec} -segment_wrap {wrapCount} \"{segPattern}\"");
 
         return sb.ToString();
     }
@@ -445,8 +445,8 @@ public sealed class FFmpegService : IDisposable
             var lines = selected.Select(f => $"file '{f.FullName.Replace("\\", "/").Replace("'", "'\\''")}'");
             await File.WriteAllLinesAsync(concatListPath, lines, new UTF8Encoding(false));
 
-            // -t ve +genpts ile klip süresi ASLA ayarlanan süreyi aşmaz (bozuk 3:30 süre hatasını önler)
-            var args = $"-hide_banner -loglevel error -fflags +genpts -f concat -safe 0 -i \"{concatListPath}\" -t {durationSeconds} -c copy -avoid_negative_ts make_zero -movflags +faststart -y \"{outputFile}\"";
+            // Sürekli PTS'li segmentleri kayıpsız birleştir ve başlangıcı 0'a çek
+            var args = $"-hide_banner -loglevel error -f concat -safe 0 -i \"{concatListPath}\" -t {durationSeconds} -c copy -avoid_negative_ts make_zero -movflags +faststart -y \"{outputFile}\"";
             var ok = await RunFfmpegOnceAsync(args, 30000);
             if (!ok || !File.Exists(outputFile))
             {
