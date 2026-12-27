@@ -1,0 +1,79 @@
+using System.IO;
+using System.Text.Json;
+
+namespace RealMedal.Models;
+
+// Kullanıcı ayarlarını tutan yapılandırma modeli
+public class AppConfig
+{
+    public string FfmpegPath { get; set; } = @"C:\ffmpeg\bin\ffmpeg.exe";
+    public string OutputDirectory { get; set; } = @"D:\Klipler";
+    public int ClipDurationSeconds { get; set; } = 30;
+    public int FrameRate { get; set; } = 60;
+    public int VideoBitrateMbps { get; set; } = 12;
+    public int SegmentDurationSeconds { get; set; } = 2;
+
+    // Klip kısayolu (varsayılan: Alt + F9)
+    public uint ClipHotkeyModifiers { get; set; } = 0x0001; // MOD_ALT
+    public uint ClipHotkeyKey { get; set; } = 0x78;       // VK_F9
+
+    // Ekran görüntüsü kısayolu (varsayılan: Alt + F10)
+    public uint ScreenshotHotkeyModifiers { get; set; } = 0x0001; // MOD_ALT
+    public uint ScreenshotHotkeyKey { get; set; } = 0x79;       // VK_F10
+
+    // Ses ayarları
+    public bool RecordDesktopAudio { get; set; } = true;
+    public string DesktopAudioDevice { get; set; } = "virtual-audio-capturer";
+    public bool RecordMicrophone { get; set; } = true;
+    public string MicrophoneDevice { get; set; } = "Microphone (High Definition Audio Device)";
+
+    // Uygulama açılışında kaydı otomatik başlat
+    public bool AutoStartRecording { get; set; } = true;
+
+    private static string ConfigFilePath =>
+        Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "RealMedal", "config.json");
+
+    public static AppConfig Load()
+    {
+        try
+        {
+            if (File.Exists(ConfigFilePath))
+            {
+                var json = File.ReadAllText(ConfigFilePath);
+                var cfg = JsonSerializer.Deserialize<AppConfig>(json);
+                if (cfg != null)
+                    return cfg;
+            }
+        }
+        catch
+        {
+            // Bozuk dosya durumunda varsayılan ayarlara dön
+        }
+
+        return new AppConfig();
+    }
+
+    public void Save()
+    {
+        var dir = Path.GetDirectoryName(ConfigFilePath);
+        if (!string.IsNullOrEmpty(dir))
+            Directory.CreateDirectory(dir);
+
+        var options = new JsonSerializerOptions { WriteIndented = true };
+        File.WriteAllText(ConfigFilePath, JsonSerializer.Serialize(this, options));
+    }
+
+    public static string FormatHotkey(uint modifiers, uint virtualKey)
+    {
+        var parts = new List<string>();
+        if ((modifiers & 0x0002) != 0) parts.Add("Ctrl");
+        if ((modifiers & 0x0001) != 0) parts.Add("Alt");
+        if ((modifiers & 0x0004) != 0) parts.Add("Shift");
+        if ((modifiers & 0x0008) != 0) parts.Add("Win");
+
+        var keyName = System.Windows.Forms.Keys.None;
+        try { keyName = (System.Windows.Forms.Keys)virtualKey; } catch { }
+        parts.Add(keyName.ToString());
+        return string.Join(" + ", parts);
+    }
+}

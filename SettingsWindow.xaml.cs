@@ -1,0 +1,155 @@
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Forms;
+using RealMedal.Models;
+using RealMedal.Services;
+
+namespace RealMedal;
+
+public partial class SettingsWindow : Window
+{
+    private readonly AppConfig _config;
+
+    private static readonly (string Label, uint Vk)[] SupportedKeys =
+    [
+        ("F1", 0x70), ("F2", 0x71), ("F3", 0x72), ("F4", 0x73),
+        ("F5", 0x74), ("F6", 0x75), ("F7", 0x76), ("F8", 0x77),
+        ("F9", 0x78), ("F10", 0x79), ("F11", 0x7A), ("F12", 0x7B),
+        ("C", 0x43), ("K", 0x4B), ("P", 0x50), ("S", 0x53),
+        ("X", 0x58), ("Z", 0x5A), ("Insert", 0x2D), ("Home", 0x24),
+        ("End", 0x23), ("PrintScreen", 0x2C)
+    ];
+
+    public SettingsWindow(AppConfig config)
+    {
+        InitializeComponent();
+        _config = config;
+        LoadValues();
+    }
+
+    private void LoadValues()
+    {
+        TxtDuration.Text = _config.ClipDurationSeconds.ToString();
+        TxtBitrate.Text = _config.VideoBitrateMbps.ToString();
+        TxtOutputDir.Text = _config.OutputDirectory;
+        ChkAutoStart.IsChecked = _config.AutoStartRecording;
+
+        CmbFps.SelectedIndex = _config.FrameRate <= 30 ? 0 : 1;
+
+        foreach (var (label, vk) in SupportedKeys)
+        {
+            CmbClipKey.Items.Add(new ComboBoxItem { Content = label, Tag = vk });
+            CmbSsKey.Items.Add(new ComboBoxItem { Content = label, Tag = vk });
+        }
+
+        SelectKey(CmbClipKey, _config.ClipHotkeyKey);
+        SelectKey(CmbSsKey, _config.ScreenshotHotkeyKey);
+
+        ChkClipCtrl.IsChecked = (_config.ClipHotkeyModifiers & 0x0002) != 0;
+        ChkClipAlt.IsChecked = (_config.ClipHotkeyModifiers & 0x0001) != 0;
+        ChkClipShift.IsChecked = (_config.ClipHotkeyModifiers & 0x0004) != 0;
+
+        ChkSsCtrl.IsChecked = (_config.ScreenshotHotkeyModifiers & 0x0002) != 0;
+        ChkSsAlt.IsChecked = (_config.ScreenshotHotkeyModifiers & 0x0001) != 0;
+        ChkSsShift.IsChecked = (_config.ScreenshotHotkeyModifiers & 0x0004) != 0;
+
+        ChkDesktopAudio.IsChecked = _config.RecordDesktopAudio;
+        ChkMicAudio.IsChecked = _config.RecordMicrophone;
+
+        var audioDevices = FFmpegService.ListAudioDevices(_config.FfmpegPath);
+        if (!string.IsNullOrWhiteSpace(_config.DesktopAudioDevice) && !audioDevices.Contains(_config.DesktopAudioDevice))
+            audioDevices.Insert(0, _config.DesktopAudioDevice);
+        if (!string.IsNullOrWhiteSpace(_config.MicrophoneDevice) && !audioDevices.Contains(_config.MicrophoneDevice))
+            audioDevices.Add(_config.MicrophoneDevice);
+
+        foreach (var dev in audioDevices)
+        {
+            CmbDesktopAudio.Items.Add(dev);
+            CmbMicAudio.Items.Add(dev);
+        }
+
+        CmbDesktopAudio.SelectedItem = _config.DesktopAudioDevice;
+        CmbMicAudio.SelectedItem = _config.MicrophoneDevice;
+    }
+
+    private static void SelectKey(System.Windows.Controls.ComboBox combo, uint vk)
+    {
+        foreach (ComboBoxItem item in combo.Items)
+        {
+            if (item.Tag is uint tag && tag == vk)
+            {
+                combo.SelectedItem = item;
+                return;
+            }
+        }
+        if (combo.Items.Count > 0)
+            combo.SelectedIndex = 0;
+    }
+
+    private void BtnBrowseOutput_Click(object sender, RoutedEventArgs e)
+    {
+        using var dialog = new FolderBrowserDialog
+        {
+            Description = "Kliplerin ve ekran görüntülerinin kaydedileceği klasörü seçin",
+            SelectedPath = TxtOutputDir.Text
+        };
+        if (dialog.ShowDialog() == System.Windows.Forms.DialogResult.OK)
+            TxtOutputDir.Text = dialog.SelectedPath;
+    }
+
+    private void BtnSave_Click(object sender, RoutedEventArgs e)
+    {
+        if (!int.TryParse(TxtDuration.Text, out var dur) || dur < 5 || dur > 300)
+        {
+            System.Windows.MessageBox.Show("Klip süresi 5 ile 300 saniye arasında olmalıdır.", "Geçersiz Değer", MessageBoxButton.OK, MessageBoxImage.Warning);
+            return;
+        }
+        if (!int.TryParse(TxtBitrate.Text, out var bitrate) || bitrate < 4 || bitrate > 50)
+        {
+            System.Windows.MessageBox.Show("Bitrate 4 ile 50 Mbps arasında olmalıdır.", "Geçersiz Değer", MessageBoxButton.OK, MessageBoxImage.Warning);
+            return;
+        }
+        if (string.IsNullOrWhiteSpace(TxtOutputDir.Text))
+        {
+            System.Windows.MessageBox.Show("Geçerli bir kayıt klasörü seçin.", "Geçersiz Değer", MessageBoxButton.OK, MessageBoxImage.Warning);
+            return;
+        }
+
+        _config.ClipDurationSeconds = dur;
+        _config.VideoBitrateMbps = bitrate;
+        _config.FrameRate = CmbFps.SelectedIndex == 0 ? 30 : 60;
+        _config.OutputDirectory = TxtOutputDir.Text.Trim();
+        _config.AutoStartRecording = ChkAutoStart.IsChecked == true;
+
+        uint clipMod = 0;
+        if (ChkClipAlt.IsChecked == true) clipMod |= 0x0001;
+        if (ChkClipCtrl.IsChecked == true) clipMod |= 0x0002;
+        if (ChkClipShift.IsChecked == true) clipMod |= 0x0004;
+        _config.ClipHotkeyModifiers = clipMod;
+        if (CmbClipKey.SelectedItem is ComboBoxItem clipItem && clipItem.Tag is uint clipVk)
+            _config.ClipHotkeyKey = clipVk;
+
+        uint ssMod = 0;
+        if (ChkSsAlt.IsChecked == true) ssMod |= 0x0001;
+        if (ChkSsCtrl.IsChecked == true) ssMod |= 0x0002;
+        if (ChkSsShift.IsChecked == true) ssMod |= 0x0004;
+        _config.ScreenshotHotkeyModifiers = ssMod;
+        if (CmbSsKey.SelectedItem is ComboBoxItem ssItem && ssItem.Tag is uint ssVk)
+            _config.ScreenshotHotkeyKey = ssVk;
+
+        _config.RecordDesktopAudio = ChkDesktopAudio.IsChecked == true;
+        _config.DesktopAudioDevice = CmbDesktopAudio.SelectedItem?.ToString() ?? _config.DesktopAudioDevice;
+        _config.RecordMicrophone = ChkMicAudio.IsChecked == true;
+        _config.MicrophoneDevice = CmbMicAudio.SelectedItem?.ToString() ?? _config.MicrophoneDevice;
+
+        _config.Save();
+        DialogResult = true;
+        Close();
+    }
+
+    private void BtnCancel_Click(object sender, RoutedEventArgs e)
+    {
+        DialogResult = false;
+        Close();
+    }
+}

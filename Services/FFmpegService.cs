@@ -1,0 +1,438 @@
+using System.Diagnostics;
+using System.Drawing;
+using System.Drawing.Imaging;
+using System.IO;
+using System.Text;
+using System.Text.RegularExpressions;
+using System.Windows.Forms;
+using RealMedal.Models;
+
+namespace RealMedal.Services;
+
+// FFmpeg tabanlı masaüstü + oyun (DXGI ddagrab + NVENC) halka tampon (ring buffer) kayıt servisi
+public sealed class FFmpegService : IDisposable
+{
+    private Process? _recorderProcess;
+    private AppConfig _config;
+    private readonly object _lock = new();
+    private bool _isSaving;
+    private string _lastError = string.Empty;
+
+    public bool IsRecording
+    {
+        get
+        {
+            lock (_lock)
+                return _recorderProcess != null && !_recorderProcess.HasExited;
+        }
+    }
+
+    public string LastError => _lastError;
+    public event Action<bool>? RecordingStateChanged;
+    public event Action<string>? StatusMessage;
+
+    public string BufferDir => Path.Combine(_config.OutputDirectory, ".buffer");
+    public string ThumbsDir => Path.Combine(_config.OutputDirectory, ".thumbs");
+
+    public FFmpegService(AppConfig config)
+    {
+        _config = config;
+        EnsureDirectories();
+    }
+
+    public void UpdateConfig(AppConfig config)
+    {
+        _config = config;
+        EnsureDirectories();
+    }
+
+    private void EnsureDirectories()
+    {
+        Directory.CreateDirectory(_config.OutputDirectory);
+        Directory.CreateDirectory(BufferDir);
+        Directory.CreateDirectory(ThumbsDir);
+    }
+
+    // Sistemdeki DirectShow ses cihazlarını listeler
+    public static List<string> ListAudioDevices(string ffmpegPath)
+    {
+        var devices = new List<string>();
+        if (!File.Exists(ffmpegPath))
+            return devices;
+
+        try
+        {
+            var psi = new ProcessStartInfo
+            {
+                FileName = ffmpegPath,
+                Arguments = "-hide_banner -list_devices true -f dshow -i dummy",
+                UseShellExecute = false,
+                RedirectStandardError = true,
+                RedirectStandardOutput = true,
+                CreateNoWindow = true,
+                StandardErrorEncoding = Encoding.UTF8
+            };
+
+            using var proc = Process.Start(psi);
+            if (proc == null) return devices;
+
+            var stderr = proc.StandardError.ReadToEnd();
+            proc.WaitForExit(5000);
+
+            var regex = new Regex("\"([^\"]+)\"\\s+\\(audio\\)");
+            foreach (Match match in regex.Matches(stderr))
+            {
+                var name = match.Groups[1].Value;
+                if (!devices.Contains(name))
+                    devices.Add(name);
+            }
+        }
+        catch
+        {
+            // Cihaz listeleme başarısız olursa boş liste dön
+        }
+
+        return devices;
+    }
+
+    public bool StartRecording()
+    {
+        lock (_lock)
+        {
+            if (IsRecording)
+                return true;
+
+            if (!File.Exists(_config.FfmpegPath))
+            {
+                _lastError = $"FFmpeg bulunamadı: {_config.FfmpegPath}";
+                StatusMessage?.Invoke(_lastError);
+                return false;
+            }
+
+            EnsureDirectories();
+            CleanBuffer();
+
+            var args = BuildRecorderArguments();
+            try
+            {
+                var psi = new ProcessStartInfo
+                {
+                    FileName = _config.FfmpegPath,
+                    Arguments = args,
+                    UseShellExecute = false,
+                    RedirectStandardInput = true,
+                    RedirectStandardError = true,
+                    CreateNoWindow = true,
+                    StandardErrorEncoding = Encoding.UTF8
+                };
+
+                var proc = new Process { StartInfo = psi, EnableRaisingEvents = true };
+                var errTail = new Queue<string>();
+
+                proc.ErrorDataReceived += (_, e) =>
+                {
+                    if (!string.IsNullOrWhiteSpace(e.Data))
+                    {
+                        lock (errTail)
+                        {
+                            errTail.Enqueue(e.Data);
+                            if (errTail.Count > 12) errTail.Dequeue();
+                        }
+                    }
+                };
+
+                proc.Exited += (_, _) =>
+                {
+                    lock (_lock)
+                    {
+                        if (ReferenceEquals(_recorderProcess, proc))
+                        {
+                            _recorderProcess = null;
+                            string tail;
+                            lock (errTail)
+                                tail = string.Join(" | ", errTail);
+                            if (!string.IsNullOrWhiteSpace(tail))
+                                _lastError = tail;
+                        }
+                    }
+                    RecordingStateChanged?.Invoke(false);
+                };
+
+                if (!proc.Start())
+                {
+                    _lastError = "FFmpeg başlatılamadı.";
+                    return false;
+                }
+
+                proc.BeginErrorReadLine();
+                _recorderProcess = proc;
+                _lastError = string.Empty;
+                RecordingStateChanged?.Invoke(true);
+                StatusMessage?.Invoke("Arka plan kaydı aktif (1080p " + _config.FrameRate + " FPS • NVENC).");
+                return true;
+            }
+            catch (Exception ex)
+            {
+                _lastError = ex.Message;
+                StatusMessage?.Invoke($"Kayıt başlatılamadı: {ex.Message}");
+                return false;
+            }
+        }
+    }
+
+    private string BuildRecorderArguments()
+    {
+        var sb = new StringBuilder();
+        var segSec = Math.Clamp(_config.SegmentDurationSeconds, 1, 5);
+        var fps = Math.Clamp(_config.FrameRate, 15, 120);
+        var bitrate = Math.Clamp(_config.VideoBitrateMbps, 4, 50);
+        // Hedef klip süresinden biraz daha fazla segment tut (güvenli pay)
+        var wrapCount = Math.Max(10, (int)Math.Ceiling((_config.ClipDurationSeconds + 12.0) / segSec));
+
+        sb.Append("-hide_banner -loglevel error ");
+
+        // Görüntü girişi: DXGI Desktop Duplication (masaüstü + oyunlarda düşük CPU/RAM)
+        sb.Append($"-f lavfi -i \"ddagrab=framerate={fps}:draw_mouse=1\" ");
+
+        var useDesktop = _config.RecordDesktopAudio && !string.IsNullOrWhiteSpace(_config.DesktopAudioDevice);
+        var useMic = _config.RecordMicrophone && !string.IsNullOrWhiteSpace(_config.MicrophoneDevice);
+
+        if (useDesktop)
+            sb.Append($"-f dshow -thread_queue_size 512 -i \"audio={_config.DesktopAudioDevice}\" ");
+        if (useMic)
+            sb.Append($"-f dshow -thread_queue_size 512 -i \"audio={_config.MicrophoneDevice}\" ");
+
+        // Ses eşleme / miksleme
+        if (useDesktop && useMic)
+        {
+            sb.Append("-filter_complex \"[1:a]aresample=48000[a1];[2:a]aresample=48000[a2];[a1][a2]amix=inputs=2:duration=first:dropout_transition=0[aout]\" ");
+            sb.Append("-map 0:v -map \"[aout]\" ");
+        }
+        else if (useDesktop || useMic)
+        {
+            sb.Append("-map 0:v -map 1:a ");
+        }
+        else
+        {
+            sb.Append("-map 0:v ");
+        }
+
+        // Video kodlama: sıfır kopyalı NVENC H.264 (GTX 1050 Ti için düşük gecikme)
+        var gop = fps * segSec;
+        sb.Append($"-c:v h264_nvenc -preset p1 -tune ull -b:v {bitrate}M -maxrate {bitrate + 4}M -bufsize {bitrate * 2}M -g {gop} -keyint_min {gop} -force_key_frames \"expr:gte(t,n_forced*{segSec})\" ");
+
+        if (useDesktop || useMic)
+            sb.Append("-c:a aac -b:a 160k -ar 48000 -ac 2 ");
+
+        // Ring buffer segment çıkışı (.ts dosyaları bozulmaya karşı en dayanıklı formattır)
+        var segPattern = Path.Combine(BufferDir, "seg_%05d.ts").Replace('\\', '/');
+        sb.Append($"-f segment -segment_time {segSec} -segment_wrap {wrapCount} -reset_timestamps 1 \"{segPattern}\"");
+
+        return sb.ToString();
+    }
+
+    public void StopRecording()
+    {
+        Process? proc;
+        lock (_lock)
+        {
+            proc = _recorderProcess;
+            _recorderProcess = null;
+        }
+
+        if (proc == null)
+            return;
+
+        try
+        {
+            if (!proc.HasExited)
+            {
+                try
+                {
+                    proc.StandardInput.WriteLine("q");
+                    proc.StandardInput.Flush();
+                }
+                catch { }
+
+                if (!proc.WaitForExit(2000))
+                    proc.Kill(true);
+            }
+        }
+        catch { }
+        finally
+        {
+            proc.Dispose();
+            RecordingStateChanged?.Invoke(false);
+            StatusMessage?.Invoke("Kayıt durduruldu.");
+        }
+    }
+
+    private void CleanBuffer()
+    {
+        try
+        {
+            if (!Directory.Exists(BufferDir)) return;
+            foreach (var file in Directory.GetFiles(BufferDir, "seg_*.ts"))
+            {
+                try { File.Delete(file); } catch { }
+            }
+        }
+        catch { }
+    }
+
+    // Son N saniyelik segmentleri birleştirip tek bir MP4 klibi kaydeder
+    public async Task<string?> SaveClipAsync(int durationSeconds)
+    {
+        lock (_lock)
+        {
+            if (_isSaving)
+            {
+                StatusMessage?.Invoke("Zaten bir klip kaydediliyor...");
+                return null;
+            }
+            _isSaving = true;
+        }
+
+        string? concatListPath = null;
+        try
+        {
+            EnsureDirectories();
+            var segSec = Math.Clamp(_config.SegmentDurationSeconds, 1, 5);
+            var neededCount = Math.Max(1, (int)Math.Ceiling((double)durationSeconds / segSec));
+
+            var allSegments = Directory.GetFiles(BufferDir, "seg_*.ts")
+                .Select(p => new FileInfo(p))
+                .Where(f => f.Length > 1024)
+                .OrderBy(f => f.LastWriteTimeUtc)
+                .ToList();
+
+            if (allSegments.Count == 0)
+            {
+                StatusMessage?.Invoke("Tamponda henüz klip verisi yok. Kaydın açık olduğundan emin olun.");
+                return null;
+            }
+
+            // En yeni dosya hâlâ yazılıyor olabilir; yeterli segment varsa onu hariç tut
+            if (allSegments.Count > 1 && (DateTime.UtcNow - allSegments[^1].LastWriteTimeUtc).TotalMilliseconds < 1500)
+                allSegments.RemoveAt(allSegments.Count - 1);
+
+            var selected = allSegments.TakeLast(neededCount).ToList();
+            if (selected.Count == 0)
+                return null;
+
+            var timestamp = DateTime.Now.ToString("yyyy-MM-dd_HH-mm-ss");
+            var outputFile = Path.Combine(_config.OutputDirectory, $"Klip_{timestamp}.mp4");
+            concatListPath = Path.Combine(BufferDir, $"concat_{Guid.NewGuid():N}.txt");
+
+            // FFmpeg concat listesi (BOM'suz UTF-8 gerekir, aksi halde FFmpeg ilk satırı reddeder)
+            var lines = selected.Select(f => $"file '{f.FullName.Replace("\\", "/").Replace("'", "'\\''")}'");
+            await File.WriteAllLinesAsync(concatListPath, lines, new UTF8Encoding(false));
+
+            // -c copy ile sıfır kalite kaybı ve anlık birleştirme
+            var args = $"-hide_banner -loglevel error -f concat -safe 0 -i \"{concatListPath}\" -c copy -movflags +faststart -y \"{outputFile}\"";
+            var ok = await RunFfmpegOnceAsync(args, 30000);
+            if (!ok || !File.Exists(outputFile))
+            {
+                StatusMessage?.Invoke("Klip birleştirme başarısız oldu.");
+                return null;
+            }
+
+            // Önizleme küçük resmi oluştur
+            await GenerateThumbnailAsync(outputFile);
+
+            StatusMessage?.Invoke($"Klip kaydedildi: {Path.GetFileName(outputFile)}");
+            return outputFile;
+        }
+        catch (Exception ex)
+        {
+            StatusMessage?.Invoke($"Klip kaydedilirken hata: {ex.Message}");
+            return null;
+        }
+        finally
+        {
+            if (!string.IsNullOrEmpty(concatListPath) && File.Exists(concatListPath))
+            {
+                try { File.Delete(concatListPath); } catch { }
+            }
+            lock (_lock)
+                _isSaving = false;
+        }
+    }
+
+    public async Task GenerateThumbnailAsync(string videoPath)
+    {
+        try
+        {
+            var baseName = Path.GetFileNameWithoutExtension(videoPath);
+            var thumbPath = Path.Combine(ThumbsDir, $"{baseName}.jpg");
+            var args = $"-hide_banner -loglevel error -ss 00:00:01 -i \"{videoPath}\" -frames:v 1 -vf \"scale=360:-1\" -q:v 4 -y \"{thumbPath}\"";
+            var ok = await RunFfmpegOnceAsync(args, 10000);
+            if (!ok || !File.Exists(thumbPath))
+            {
+                // 1. saniyede kare yoksa ilk kareyi al
+                args = $"-hide_banner -loglevel error -i \"{videoPath}\" -frames:v 1 -vf \"scale=360:-1\" -q:v 4 -y \"{thumbPath}\"";
+                await RunFfmpegOnceAsync(args, 10000);
+            }
+        }
+        catch { }
+    }
+
+    // Hızlı ve hafif ekran görüntüsü (PNG)
+    public string? TakeScreenshot()
+    {
+        try
+        {
+            EnsureDirectories();
+            var bounds = Screen.PrimaryScreen?.Bounds ?? new Rectangle(0, 0, 1920, 1080);
+            var timestamp = DateTime.Now.ToString("yyyy-MM-dd_HH-mm-ss");
+            var outputFile = Path.Combine(_config.OutputDirectory, $"SS_{timestamp}.png");
+
+            using var bmp = new Bitmap(bounds.Width, bounds.Height);
+            using (var g = Graphics.FromImage(bmp))
+            {
+                g.CopyFromScreen(bounds.Location, Point.Empty, bounds.Size);
+            }
+            bmp.Save(outputFile, ImageFormat.Png);
+
+            StatusMessage?.Invoke($"Ekran görüntüsü alındı: {Path.GetFileName(outputFile)}");
+            return outputFile;
+        }
+        catch (Exception ex)
+        {
+            StatusMessage?.Invoke($"Ekran görüntüsü alınamadı: {ex.Message}");
+            return null;
+        }
+    }
+
+    private async Task<bool> RunFfmpegOnceAsync(string args, int timeoutMs)
+    {
+        var psi = new ProcessStartInfo
+        {
+            FileName = _config.FfmpegPath,
+            Arguments = args,
+            UseShellExecute = false,
+            RedirectStandardError = true,
+            CreateNoWindow = true
+        };
+
+        using var proc = Process.Start(psi);
+        if (proc == null) return false;
+
+        using var cts = new CancellationTokenSource(timeoutMs);
+        try
+        {
+            await proc.WaitForExitAsync(cts.Token);
+            return proc.ExitCode == 0;
+        }
+        catch (OperationCanceledException)
+        {
+            try { proc.Kill(true); } catch { }
+            return false;
+        }
+    }
+
+    public void Dispose()
+    {
+        StopRecording();
+    }
+}

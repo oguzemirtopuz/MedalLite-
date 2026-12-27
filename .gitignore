@@ -1,0 +1,33 @@
+## .NET / WPF Build Outputs
+bin/
+obj/
+out/
+publish/
+
+## Visual Studio / IDE
+.vs/
+.vscode/
+*.user
+*.suo
+*.cache
+*.sln.docstates
+
+## Logs & Temp
+*.log
+*.tmp
+.buffer/
+.thumbs/
+
+## OS Files
+Thumbs.db
+Desktop.ini
+.DS_Store
+
+## User Config & Local Clips
+config.json
+metadata.json
+*.mp4
+*.mkv
+*.ts
+!preview.mp4
+!preview.gif
