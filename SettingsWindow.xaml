@@ -108,7 +108,7 @@
                 </Border>
 
                 <!-- Ses Ayarları -->
-                <Border Background="#151820" BorderBrush="#2A3040" BorderThickness="1" CornerRadius="8" Padding="14" Margin="0,0,0,4">
+                <Border Background="#151820" BorderBrush="#2A3040" BorderThickness="1" CornerRadius="8" Padding="14" Margin="0,0,0,12">
                     <StackPanel>
                         <TextBlock Text="Ses Kaydı" FontSize="14" FontWeight="SemiBold" Foreground="#F59E0B" Margin="0,0,0,10"/>
 
@@ -120,6 +120,23 @@
 
                         <CheckBox x:Name="ChkSoundEffects" Content="Klip ve ekran görüntüsü alma ses efektlerini çal" Foreground="#D1D5DB"/>
                     </StackPanel>
+                </Border>
+
+                <!-- Güncellemeler -->
+                <Border Background="#151820" BorderBrush="#2A3040" BorderThickness="1" CornerRadius="8" Padding="14" Margin="0,0,0,4">
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="Auto"/>
+                        </Grid.ColumnDefinitions>
+                        <StackPanel VerticalAlignment="Center">
+                            <TextBlock Text="Güncellemeler" FontSize="14" FontWeight="SemiBold" Foreground="#F59E0B"/>
+                            <TextBlock x:Name="TxtUpdateStatus" Text="Sürüm kontrol edilmedi" FontSize="12" Foreground="#9CA3AF" Margin="0,3,0,0" TextWrapping="Wrap"/>
+                        </StackPanel>
+                        <Button x:Name="BtnCheckUpdate" Grid.Column="1" Content="Güncellemeyi Kontrol Et"
+                                Style="{StaticResource DarkButton}" VerticalAlignment="Center" Margin="10,0,0,0"
+                                Click="BtnCheckUpdate_Click"/>
+                    </Grid>
                 </Border>
             </StackPanel>
         </ScrollViewer>

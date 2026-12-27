@@ -87,6 +87,7 @@ public partial class SettingsWindow : Window
             ? AppConfig.AutoWasapiDevice
             : _config.DesktopAudioDevice;
         CmbMicAudio.SelectedItem = _config.MicrophoneDevice;
+        TxtUpdateStatus.Text = $"Mevcut sürüm: v{UpdateService.GetCurrentVersionString()}";
     }
 
     private static void SelectKey(System.Windows.Controls.ComboBox combo, uint vk)
@@ -178,5 +179,61 @@ public partial class SettingsWindow : Window
     {
         DialogResult = false;
         Close();
+    }
+
+    private async void BtnCheckUpdate_Click(object sender, RoutedEventArgs e)
+    {
+        BtnCheckUpdate.IsEnabled = false;
+        TxtUpdateStatus.Text = "GitHub'da en güncel sürüm kontrol ediliyor...";
+
+        var result = await UpdateService.CheckForUpdateAsync();
+        if (!string.IsNullOrEmpty(result.ErrorMessage))
+        {
+            TxtUpdateStatus.Text = $"Kontrol hatası: {result.ErrorMessage}";
+            BtnCheckUpdate.IsEnabled = true;
+            return;
+        }
+
+        if (!result.IsUpdateAvailable)
+        {
+            TxtUpdateStatus.Text = $"Güncelsiniz! (v{result.CurrentVersion})";
+            BtnCheckUpdate.IsEnabled = true;
+            return;
+        }
+
+        if (string.IsNullOrEmpty(result.DownloadUrl))
+        {
+            TxtUpdateStatus.Text = $"Yeni sürüm var (v{result.LatestVersion}), ancak ZIP paketi bulunamadı.";
+            BtnCheckUpdate.IsEnabled = true;
+            return;
+        }
+
+        var confirm = System.Windows.MessageBox.Show(
+            $"Yeni sürüm bulundu: v{result.LatestVersion} (mevcut: v{result.CurrentVersion})\n\nİndirilip otomatik kurulsun mu?",
+            "Güncelleme Mevcut",
+            MessageBoxButton.YesNo,
+            MessageBoxImage.Information);
+
+        if (confirm != MessageBoxResult.Yes)
+        {
+            TxtUpdateStatus.Text = $"Yeni sürüm mevcut: v{result.LatestVersion}";
+            BtnCheckUpdate.IsEnabled = true;
+            return;
+        }
+
+        var (ok, err) = await UpdateService.DownloadAndLaunchInstallerAsync(
+            result.DownloadUrl,
+            msg => Dispatcher.Invoke(() => TxtUpdateStatus.Text = msg));
+
+        if (!ok)
+        {
+            TxtUpdateStatus.Text = $"Güncelleme başarısız: {err}";
+            BtnCheckUpdate.IsEnabled = true;
+            return;
+        }
+
+        // Uygulamayı kapat ki güncelleyici script dosyaları yenileyip yeniden başlatsın
+        System.Windows.Application.Current.Shutdown();
+        Environment.Exit(0);
     }
 }
