@@ -7,7 +7,7 @@ namespace MedalLite.Models;
 public class AppConfig
 {
     public string FfmpegPath { get; set; } = @"C:\ffmpeg\bin\ffmpeg.exe";
-    public string OutputDirectory { get; set; } = @"D:\Klipler";
+    public string OutputDirectory { get; set; } = GetDefaultOutputDirectory();
     public int ClipDurationSeconds { get; set; } = 30;
     public string Resolution { get; set; } = "1080p"; // "720p", "1080p", "Orijinal"
     public int FrameRate { get; set; } = 60;
@@ -38,6 +38,40 @@ public class AppConfig
 
     private static string LegacyConfigFilePath =>
         Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "RealMedal", "config.json");
+
+    public static bool ConfigExists() => File.Exists(ConfigFilePath) || File.Exists(LegacyConfigFilePath);
+
+    public static string GetDefaultOutputDirectory()
+    {
+        var videos = Environment.GetFolderPath(Environment.SpecialFolder.MyVideos);
+        if (!string.IsNullOrWhiteSpace(videos))
+            return Path.Combine(videos, "MedalLite");
+        return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "MedalLite");
+    }
+
+    public void EnsureValidOutputDirectory()
+    {
+        try
+        {
+            if (string.IsNullOrWhiteSpace(OutputDirectory))
+            {
+                OutputDirectory = GetDefaultOutputDirectory();
+                return;
+            }
+            var root = Path.GetPathRoot(OutputDirectory);
+            if (!string.IsNullOrEmpty(root) && !Directory.Exists(root))
+            {
+                OutputDirectory = GetDefaultOutputDirectory();
+                return;
+            }
+            Directory.CreateDirectory(OutputDirectory);
+        }
+        catch
+        {
+            OutputDirectory = GetDefaultOutputDirectory();
+            try { Directory.CreateDirectory(OutputDirectory); } catch { }
+        }
+    }
 
     public static AppConfig Load()
     {

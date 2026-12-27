@@ -25,6 +25,7 @@ public partial class MainWindow : Window
     private bool _isDraggingSeek;
     private bool _isPlaying;
     private bool _allowExit;
+    private readonly bool _isFirstRun;
 
     private readonly List<ClipItem> _allItems = new();
     private readonly ObservableCollection<ClipItem> _filteredItems = new();
@@ -34,7 +35,8 @@ public partial class MainWindow : Window
         InitializeComponent();
 
         _config = AppConfig.Load();
-        Directory.CreateDirectory(_config.OutputDirectory);
+        _isFirstRun = !AppConfig.ConfigExists();
+        _config.EnsureValidOutputDirectory();
         _metadata = new MetadataStore(_config.OutputDirectory);
         _ffmpeg = new FFmpegService(_config);
 
@@ -57,6 +59,24 @@ public partial class MainWindow : Window
         RegisterHotkeys();
         RefreshHotkeyFooter();
         ReloadClips();
+
+        if (_isFirstRun)
+        {
+            var setupWin = new SettingsWindow(_config) { Owner = this };
+            if (setupWin.ShowDialog() == true)
+            {
+                _config.EnsureValidOutputDirectory();
+                _metadata = new MetadataStore(_config.OutputDirectory);
+                _ffmpeg.UpdateConfig(_config);
+                RegisterHotkeys();
+                RefreshHotkeyFooter();
+                ReloadClips();
+            }
+            else
+            {
+                _config.Save();
+            }
+        }
 
         if (_config.AutoStartRecording)
             _ffmpeg.StartRecording();
