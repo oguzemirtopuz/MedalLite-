@@ -1,7 +1,7 @@
 using System.IO;
 using System.Text.Json;
 
-namespace RealMedal.Models;
+namespace MedalLite.Models;
 
 // Kullanıcı ayarlarını tutan yapılandırma modeli
 public class AppConfig
@@ -9,6 +9,7 @@ public class AppConfig
     public string FfmpegPath { get; set; } = @"C:\ffmpeg\bin\ffmpeg.exe";
     public string OutputDirectory { get; set; } = @"D:\Klipler";
     public int ClipDurationSeconds { get; set; } = 30;
+    public string Resolution { get; set; } = "1080p"; // "720p", "1080p", "Orijinal"
     public int FrameRate { get; set; } = 60;
     public int VideoBitrateMbps { get; set; } = 12;
     public int SegmentDurationSeconds { get; set; } = 2;
@@ -26,23 +27,36 @@ public class AppConfig
     public string DesktopAudioDevice { get; set; } = "virtual-audio-capturer";
     public bool RecordMicrophone { get; set; } = true;
     public string MicrophoneDevice { get; set; } = "Microphone (High Definition Audio Device)";
+    public bool PlaySoundEffects { get; set; } = true;
 
-    // Uygulama açılışında kaydı otomatik başlat
+    // Başlangıç ayarları
     public bool AutoStartRecording { get; set; } = true;
+    public bool StartWithWindows { get; set; } = false;
 
     private static string ConfigFilePath =>
+        Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "MedalLite", "config.json");
+
+    private static string LegacyConfigFilePath =>
         Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "RealMedal", "config.json");
 
     public static AppConfig Load()
     {
         try
         {
-            if (File.Exists(ConfigFilePath))
+            var path = File.Exists(ConfigFilePath)
+                ? ConfigFilePath
+                : (File.Exists(LegacyConfigFilePath) ? LegacyConfigFilePath : null);
+
+            if (path != null)
             {
-                var json = File.ReadAllText(ConfigFilePath);
+                var json = File.ReadAllText(path);
                 var cfg = JsonSerializer.Deserialize<AppConfig>(json);
                 if (cfg != null)
+                {
+                    if (string.IsNullOrWhiteSpace(cfg.Resolution))
+                        cfg.Resolution = "1080p";
                     return cfg;
+                }
             }
         }
         catch

@@ -1,6 +1,4 @@
-using System.Windows;
-
-namespace RealMedal;
+namespace MedalLite;
 
 public partial class App : System.Windows.Application
 {

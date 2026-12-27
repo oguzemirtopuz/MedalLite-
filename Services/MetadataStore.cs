@@ -1,8 +1,8 @@
 using System.IO;
 using System.Text.Json;
-using RealMedal.Models;
+using MedalLite.Models;
 
-namespace RealMedal.Services;
+namespace MedalLite.Services;
 
 // Klip isimlerini ve favori durumlarını metadata.json dosyasında saklar
 public class MetadataStore

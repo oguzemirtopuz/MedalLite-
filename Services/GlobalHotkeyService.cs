@@ -2,7 +2,7 @@ using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Interop;
 
-namespace RealMedal.Services;
+namespace MedalLite.Services;
 
 // Oyun içinde ve masaüstünde çalışan sistem geneli (global) kısayol yöneticisi
 public sealed class GlobalHotkeyService : IDisposable

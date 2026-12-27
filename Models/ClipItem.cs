@@ -1,8 +1,9 @@
 using System.ComponentModel;
 using System.IO;
 using System.Runtime.CompilerServices;
+using System.Windows.Media.Imaging;
 
-namespace RealMedal.Models;
+namespace MedalLite.Models;
 
 // Galeride gösterilen klip veya ekran görüntüsü öğesi
 public class ClipItem : INotifyPropertyChanged
@@ -10,6 +11,7 @@ public class ClipItem : INotifyPropertyChanged
     private string _displayName = string.Empty;
     private bool _isFavorite;
     private string? _thumbnailPath;
+    private BitmapImage? _thumbnailImage;
 
     public string FileName { get; set; } = string.Empty;
     public string FullPath { get; set; } = string.Empty;
@@ -57,6 +59,20 @@ public class ClipItem : INotifyPropertyChanged
         }
     }
 
+    // Dosyayı kilitlememesi için bellek içine yüklenen (OnLoad) küçük resim
+    public BitmapImage? ThumbnailImage
+    {
+        get => _thumbnailImage;
+        set
+        {
+            if (!ReferenceEquals(_thumbnailImage, value))
+            {
+                _thumbnailImage = value;
+                OnPropertyChanged();
+            }
+        }
+    }
+
     public bool IsVideo => MediaType == "clip";
     public string FavoriteGlyph => IsFavorite ? "★" : "☆";
     public string TypeBadge => IsVideo ? "KLİP" : "SS";
@@ -70,6 +86,30 @@ public class ClipItem : INotifyPropertyChanged
         }
     }
 
+    // Küçük resmi FileShare.Read ile belleğe okur ve dosya tutamacını hemen serbest bırakır
+    public static BitmapImage? LoadUnlockedThumbnail(string? path, int decodeWidth = 240)
+    {
+        if (string.IsNullOrEmpty(path) || !File.Exists(path))
+            return null;
+
+        try
+        {
+            using var fs = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+            var bmp = new BitmapImage();
+            bmp.BeginInit();
+            bmp.CacheOption = BitmapCacheOption.OnLoad;
+            bmp.DecodePixelWidth = decodeWidth;
+            bmp.StreamSource = fs;
+            bmp.EndInit();
+            bmp.Freeze();
+            return bmp;
+        }
+        catch
+        {
+            return null;
+        }
+    }
+
     public static ClipItem FromFile(string path, ClipMetadataEntry? meta, string thumbsDir)
     {
         var fi = new FileInfo(path);
@@ -80,6 +120,8 @@ public class ClipItem : INotifyPropertyChanged
             ? Path.Combine(thumbsDir, $"{defaultName}.jpg")
             : path;
 
+        var resolvedThumb = File.Exists(thumbCandidate) ? thumbCandidate : null;
+
         return new ClipItem
         {
             FileName = fi.Name,
@@ -89,7 +131,8 @@ public class ClipItem : INotifyPropertyChanged
             IsFavorite = meta?.IsFavorite ?? false,
             CreatedAt = fi.CreationTime,
             FileSizeBytes = fi.Exists ? fi.Length : 0,
-            ThumbnailPath = File.Exists(thumbCandidate) ? thumbCandidate : null
+            ThumbnailPath = resolvedThumb,
+            ThumbnailImage = LoadUnlockedThumbnail(resolvedThumb)
         };
     }
 

@@ -1,10 +1,10 @@
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Forms;
-using RealMedal.Models;
-using RealMedal.Services;
+using MedalLite.Models;
+using MedalLite.Services;
 
-namespace RealMedal;
+namespace MedalLite;
 
 public partial class SettingsWindow : Window
 {
@@ -33,6 +33,15 @@ public partial class SettingsWindow : Window
         TxtBitrate.Text = _config.VideoBitrateMbps.ToString();
         TxtOutputDir.Text = _config.OutputDirectory;
         ChkAutoStart.IsChecked = _config.AutoStartRecording;
+        ChkStartWithWindows.IsChecked = StartupService.IsEnabled() || _config.StartWithWindows;
+        ChkSoundEffects.IsChecked = _config.PlaySoundEffects;
+
+        CmbResolution.SelectedIndex = _config.Resolution switch
+        {
+            "720p" => 0,
+            "Orijinal" => 2,
+            _ => 1
+        };
 
         CmbFps.SelectedIndex = _config.FrameRate <= 30 ? 0 : 1;
 
@@ -117,9 +126,19 @@ public partial class SettingsWindow : Window
 
         _config.ClipDurationSeconds = dur;
         _config.VideoBitrateMbps = bitrate;
+        _config.Resolution = CmbResolution.SelectedIndex switch
+        {
+            0 => "720p",
+            2 => "Orijinal",
+            _ => "1080p"
+        };
         _config.FrameRate = CmbFps.SelectedIndex == 0 ? 30 : 60;
         _config.OutputDirectory = TxtOutputDir.Text.Trim();
         _config.AutoStartRecording = ChkAutoStart.IsChecked == true;
+        _config.StartWithWindows = ChkStartWithWindows.IsChecked == true;
+        _config.PlaySoundEffects = ChkSoundEffects.IsChecked == true;
+
+        StartupService.SetEnabled(_config.StartWithWindows);
 
         uint clipMod = 0;
         if (ChkClipAlt.IsChecked == true) clipMod |= 0x0001;

@@ -5,9 +5,9 @@ using System.IO;
 using System.Text;
 using System.Text.RegularExpressions;
 using System.Windows.Forms;
-using RealMedal.Models;
+using MedalLite.Models;
 
-namespace RealMedal.Services;
+namespace MedalLite.Services;
 
 // FFmpeg tabanlı masaüstü + oyun (DXGI ddagrab + NVENC) halka tampon (ring buffer) kayıt servisi
 public sealed class FFmpegService : IDisposable
@@ -168,7 +168,7 @@ public sealed class FFmpegService : IDisposable
                 _recorderProcess = proc;
                 _lastError = string.Empty;
                 RecordingStateChanged?.Invoke(true);
-                StatusMessage?.Invoke("Arka plan kaydı aktif (1080p " + _config.FrameRate + " FPS • NVENC).");
+                StatusMessage?.Invoke($"Arka plan kaydı aktif ({_config.Resolution} {_config.FrameRate} FPS • NVENC).");
                 return true;
             }
             catch (Exception ex)
@@ -217,7 +217,19 @@ public sealed class FFmpegService : IDisposable
             sb.Append("-map 0:v ");
         }
 
-        // Video kodlama: sıfır kopyalı NVENC H.264 (GTX 1050 Ti için düşük gecikme)
+        // Çözünürlük kontrolü: ekranla aynıysa sıfır kopyalı NVENC çalışır, farklıysa ölçeklenir
+        var primaryHeight = Screen.PrimaryScreen?.Bounds.Height ?? 1080;
+        var res = _config.Resolution?.Trim() ?? "1080p";
+        int? targetHeight = res switch
+        {
+            "720p" => 720,
+            "1080p" => 1080,
+            _ => null
+        };
+        if (targetHeight.HasValue && targetHeight.Value != primaryHeight)
+            sb.Append($"-vf \"hwdownload,format=bgra,scale=-2:{targetHeight.Value},format=yuv420p\" ");
+
+        // Video kodlama: NVENC H.264 (GTX 1050 Ti için düşük gecikme)
         var gop = fps * segSec;
         sb.Append($"-c:v h264_nvenc -preset p1 -tune ull -b:v {bitrate}M -maxrate {bitrate + 4}M -bufsize {bitrate * 2}M -g {gop} -keyint_min {gop} -force_key_frames \"expr:gte(t,n_forced*{segSec})\" ");
 

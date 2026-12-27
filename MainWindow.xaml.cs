@@ -9,10 +9,10 @@ using System.Windows.Forms;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using System.Windows.Threading;
-using RealMedal.Models;
-using RealMedal.Services;
+using MedalLite.Models;
+using MedalLite.Services;
 
-namespace RealMedal;
+namespace MedalLite;
 
 public partial class MainWindow : Window
 {
@@ -71,7 +71,7 @@ public partial class MainWindow : Window
             e.Cancel = true;
             StopPlayer();
             Hide();
-            _trayIcon?.ShowBalloonTip(1500, "RealMedal", "Arka planda çalışmaya devam ediyor.", ToolTipIcon.Info);
+            _trayIcon?.ShowBalloonTip(1500, "MedalLite", "Arka planda çalışmaya devam ediyor.", ToolTipIcon.Info);
             return;
         }
 
@@ -99,7 +99,7 @@ public partial class MainWindow : Window
         _trayIcon = new NotifyIcon
         {
             Icon = SystemIcons.Application,
-            Text = "RealMedal",
+            Text = "MedalLite",
             ContextMenuStrip = menu,
             Visible = true
         };
@@ -146,7 +146,7 @@ public partial class MainWindow : Window
         if (isRecording)
         {
             StatusDot.Fill = new SolidColorBrush(System.Windows.Media.Color.FromRgb(0xEF, 0x44, 0x44));
-            StatusText.Text = "Kayıtta (1080p " + _config.FrameRate + " FPS)";
+            StatusText.Text = $"Kayıtta ({_config.Resolution} {_config.FrameRate} FPS)";
             BtnToggleRecord.Content = "■ Kaydı Durdur";
         }
         else
@@ -170,7 +170,9 @@ public partial class MainWindow : Window
         {
             if (savedPath != null)
             {
-                _trayIcon?.ShowBalloonTip(2000, "RealMedal", $"Klip kaydedildi: {Path.GetFileName(savedPath)}", ToolTipIcon.Info);
+                if (_config.PlaySoundEffects)
+                    SoundService.PlayClipSaved();
+                _trayIcon?.ShowBalloonTip(2000, "MedalLite", $"Klip kaydedildi: {Path.GetFileName(savedPath)}", ToolTipIcon.Info);
                 ReloadClips();
             }
         });
@@ -183,7 +185,9 @@ public partial class MainWindow : Window
             var savedPath = _ffmpeg.TakeScreenshot();
             if (savedPath != null)
             {
-                _trayIcon?.ShowBalloonTip(1500, "RealMedal", $"Screenshot alındı: {Path.GetFileName(savedPath)}", ToolTipIcon.Info);
+                if (_config.PlaySoundEffects)
+                    SoundService.PlayScreenshotTaken();
+                _trayIcon?.ShowBalloonTip(1500, "MedalLite", $"Screenshot alındı: {Path.GetFileName(savedPath)}", ToolTipIcon.Info);
                 ReloadClips();
             }
         });
@@ -480,7 +484,7 @@ public partial class MainWindow : Window
         Process.Start(new ProcessStartInfo("explorer.exe", $"/select,\"{item.FullPath}\"") { UseShellExecute = true });
     }
 
-    private void BtnDelete_Click(object sender, RoutedEventArgs e)
+    private async void BtnDelete_Click(object sender, RoutedEventArgs e)
     {
         if (ClipListBox.SelectedItem is not ClipItem item) return;
 
@@ -492,20 +496,47 @@ public partial class MainWindow : Window
 
         if (res != MessageBoxResult.Yes) return;
 
+        // Önizleme ve küçük resim tutamaçlarını tamamen serbest bırak
         StopPlayer();
+        ImageViewer.Source = null;
+        item.ThumbnailImage = null;
+        var thumbToDelete = item.IsVideo ? item.ThumbnailPath : null;
+        var fullToDelete = item.FullPath;
+        var fileName = item.FileName;
+        var displayName = item.DisplayName;
+
         try
         {
-            if (File.Exists(item.FullPath))
-                File.Delete(item.FullPath);
-            if (item.IsVideo && !string.IsNullOrEmpty(item.ThumbnailPath) && File.Exists(item.ThumbnailPath))
-                File.Delete(item.ThumbnailPath);
-            _metadata.Remove(item.FileName);
+            await DeleteFileWithRetryAsync(fullToDelete);
+            if (!string.IsNullOrEmpty(thumbToDelete))
+                await DeleteFileWithRetryAsync(thumbToDelete);
+
+            _metadata.Remove(fileName);
             ReloadClips();
-            SetFooterStatus($"Silindi: {item.DisplayName}");
+            SetFooterStatus($"Silindi: {displayName}");
         }
         catch (Exception ex)
         {
             System.Windows.MessageBox.Show($"Dosya silinemedi: {ex.Message}", "Hata", MessageBoxButton.OK, MessageBoxImage.Error);
+        }
+    }
+
+    private static async Task DeleteFileWithRetryAsync(string path)
+    {
+        if (!File.Exists(path)) return;
+        for (int attempt = 0; attempt < 5; attempt++)
+        {
+            try
+            {
+                File.Delete(path);
+                return;
+            }
+            catch (IOException) when (attempt < 4)
+            {
+                GC.Collect();
+                GC.WaitForPendingFinalizers();
+                await Task.Delay(120);
+            }
         }
     }
 

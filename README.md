@@ -78,12 +78,14 @@ MedalLite/
 ├── MainWindow.xaml(.cs)           # Gallery UI, filters, player, rename/favorite, tray icon
 ├── SettingsWindow.xaml(.cs)       # Duration, FPS, bitrate, hotkeys & audio device selector
 ├── Models/
-│   ├── AppConfig.cs               # Persistent JSON config (%APPDATA%\RealMedal\config.json)
+│   ├── AppConfig.cs               # Persistent JSON config (%APPDATA%\MedalLite\config.json)
 │   └── ClipItem.cs                # Observable clip/screenshot item model
 └── Services/
     ├── FFmpegService.cs           # ddagrab + h264_nvenc ring buffer, concat, thumbs, screenshots
     ├── GlobalHotkeyService.cs     # Win32 RegisterHotKey hook (works in-game & on desktop)
-    └── MetadataStore.cs           # Local JSON store for custom titles & favorite flags
+    ├── MetadataStore.cs           # Local JSON store for custom titles & favorite flags
+    ├── SoundService.cs            # Clip chime & screenshot shutter sound effects
+    └── StartupService.cs          # Optional run-on-Windows-startup toggle (HKCU Run)
 ```
 
 ```mermaid
@@ -123,13 +125,11 @@ git clone https://github.com/oguzemirtopuz/MedalLite-.git
 cd MedalLite-
 
 # 2. Build Release binary
-dotnet build RealMedal.csproj -c Release
+dotnet build MedalLite.csproj -c Release
 
 # 3. Launch MedalLite
-.\bin\Release\net9.0-windows\RealMedal.exe
+.\bin\Release\net9.0-windows\MedalLite.exe
 ```
-
-*(Note: The internal `.csproj` / `.exe` filename is `RealMedal` from the initial build.)*
 
 ### Default Hotkeys (Customizable in Settings)
 
