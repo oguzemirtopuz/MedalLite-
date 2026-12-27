@@ -102,9 +102,10 @@ public sealed class FFmpegService : IDisposable
             if (IsRecording)
                 return true;
 
-            if (!File.Exists(_config.FfmpegPath))
+            var resolvedFfmpeg = _config.ResolveFfmpegPath();
+            if (string.IsNullOrEmpty(resolvedFfmpeg) || !File.Exists(resolvedFfmpeg))
             {
-                _lastError = $"FFmpeg bulunamadı: {_config.FfmpegPath}";
+                _lastError = "FFmpeg bulunamadı. Lütfen 'winget install ffmpeg' ile kurup uygulamayı yeniden açın.";
                 StatusMessage?.Invoke(_lastError);
                 return false;
             }

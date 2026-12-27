@@ -37,6 +37,7 @@ public partial class MainWindow : Window
         _config = AppConfig.Load();
         _isFirstRun = !AppConfig.ConfigExists();
         _config.EnsureValidOutputDirectory();
+        _config.ResolveFfmpegPath();
         _metadata = new MetadataStore(_config.OutputDirectory);
         _ffmpeg = new FFmpegService(_config);
 

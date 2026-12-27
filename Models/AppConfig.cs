@@ -73,6 +73,63 @@ public class AppConfig
         }
     }
 
+    // FFmpeg yolunu doğrular; bulunamazsa uygulama yanı, PATH, WinGet ve yaygın konumlarda otomatik arar
+    public string? ResolveFfmpegPath()
+    {
+        if (!string.IsNullOrWhiteSpace(FfmpegPath) && File.Exists(FfmpegPath))
+            return FfmpegPath;
+
+        var candidates = new List<string>
+        {
+            Path.Combine(AppContext.BaseDirectory, "ffmpeg.exe"),
+            Path.Combine(AppContext.BaseDirectory, "ffmpeg", "bin", "ffmpeg.exe"),
+            @"C:\ffmpeg\bin\ffmpeg.exe",
+            @"C:\Program Files\ffmpeg\bin\ffmpeg.exe",
+            @"C:\ProgramData\chocolatey\bin\ffmpeg.exe"
+        };
+
+        // PATH ortam değişkenindeki tüm klasörleri kontrol et
+        var pathEnv = Environment.GetEnvironmentVariable("PATH");
+        if (!string.IsNullOrWhiteSpace(pathEnv))
+        {
+            foreach (var dir in pathEnv.Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries))
+            {
+                try { candidates.Add(Path.Combine(dir.Trim(), "ffmpeg.exe")); } catch { }
+            }
+        }
+
+        // WinGet paket klasörü (winget install ffmpeg)
+        var localAppData = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+        if (!string.IsNullOrWhiteSpace(localAppData))
+        {
+            var wingetDir = Path.Combine(localAppData, "Microsoft", "WinGet", "Packages");
+            if (Directory.Exists(wingetDir))
+            {
+                try
+                {
+                    foreach (var found in Directory.EnumerateFiles(wingetDir, "ffmpeg.exe", SearchOption.AllDirectories))
+                        candidates.Add(found);
+                }
+                catch { }
+            }
+
+            // WinGet links klasörü
+            var wingetLinks = Path.Combine(localAppData, "Microsoft", "WinGet", "Links", "ffmpeg.exe");
+            candidates.Add(wingetLinks);
+        }
+
+        foreach (var candidate in candidates)
+        {
+            if (!string.IsNullOrWhiteSpace(candidate) && File.Exists(candidate))
+            {
+                FfmpegPath = candidate;
+                return candidate;
+            }
+        }
+
+        return null;
+    }
+
     public static AppConfig Load()
     {
         try
