@@ -84,8 +84,8 @@ Popular clipping apps built on Electron can easily consume **1.3–1.6 GB of RAM
 
 ```powershell
 # 1. Clone the repository
-git clone https://github.com/oguzemirtopuz/RealMedal.git
-cd RealMedal
+git clone https://github.com/oguzemirtopuz/MedalLite-.git
+cd MedalLite-
 
 # 2. Build Release binary
 dotnet build RealMedal.csproj -c Release

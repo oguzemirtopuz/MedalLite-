@@ -31,7 +31,7 @@ Under the hood:
 **Tweet 5 (CTA):**
 Open source under MIT license. No accounts, no ads, no telemetry.
 Clone & build with `.NET 9` + `FFmpeg`:
-https://github.com/oguzemirtopuz/RealMedal
+https://github.com/oguzemirtopuz/MedalLite-
 
 ---
 
@@ -48,7 +48,7 @@ What it focuses on:
 • **Clean native gallery** for instant playback, renaming, favorites, search, and screenshots
 • **Zero ads, zero login walls, zero Electron bloat**
 
-Repo (MIT Licensed): https://github.com/oguzemirtopuz/RealMedal
+Repo (MIT Licensed): https://github.com/oguzemirtopuz/MedalLite-
 
 #dotnet #wpf #ffmpeg #opensource #gamedev #softwareengineering
 
