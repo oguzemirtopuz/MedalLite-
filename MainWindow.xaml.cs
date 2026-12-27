@@ -25,6 +25,8 @@ public partial class MainWindow : Window
     private bool _isDraggingSeek;
     private bool _isPlaying;
     private bool _allowExit;
+    private bool _suppressSelectionChanged;
+    private bool _clipsDirty;
     private readonly bool _isFirstRun;
 
     private readonly List<ClipItem> _allItems = new();
@@ -91,6 +93,13 @@ public partial class MainWindow : Window
         {
             e.Cancel = true;
             StopPlayer();
+            _suppressSelectionChanged = true;
+            try { ClipListBox.SelectedItem = null; } finally { _suppressSelectionChanged = false; }
+            Player.Visibility = Visibility.Collapsed;
+            ImageViewer.Visibility = Visibility.Collapsed;
+            PlaybackBar.Visibility = Visibility.Collapsed;
+            ActionBar.Visibility = Visibility.Collapsed;
+            EmptyPlaceholder.Visibility = Visibility.Visible;
             Hide();
             _trayIcon?.ShowBalloonTip(2000, "MedalLite", "Arka planda çalışmaya devam ediyor. Açmak için sistem tepsisindeki simgeye tıklayın.", ToolTipIcon.Info);
             return;
@@ -152,7 +161,11 @@ public partial class MainWindow : Window
         Activate();
         Topmost = true;
         Topmost = false;
-        ReloadClips();
+        if (_clipsDirty || _allItems.Count == 0)
+        {
+            _clipsDirty = false;
+            ReloadClips();
+        }
     }
 
     private void ExitApp()
@@ -228,7 +241,10 @@ public partial class MainWindow : Window
                 if (_config.PlaySoundEffects)
                     SoundService.PlayClipSaved();
                 _trayIcon?.ShowBalloonTip(2000, "MedalLite", $"Klip kaydedildi: {Path.GetFileName(savedPath)}", ToolTipIcon.Info);
-                ReloadClips();
+                if (IsVisible && WindowState != WindowState.Minimized)
+                    ReloadClips();
+                else
+                    _clipsDirty = true;
             }
         });
     }
@@ -243,7 +259,10 @@ public partial class MainWindow : Window
                 if (_config.PlaySoundEffects)
                     SoundService.PlayScreenshotTaken();
                 _trayIcon?.ShowBalloonTip(1500, "MedalLite", $"Screenshot alındı: {Path.GetFileName(savedPath)}", ToolTipIcon.Info);
-                ReloadClips();
+                if (IsVisible && WindowState != WindowState.Minimized)
+                    ReloadClips();
+                else
+                    _clipsDirty = true;
             }
         });
     }
@@ -284,28 +303,36 @@ public partial class MainWindow : Window
 
     private void ApplyFilter(string? preservePath = null)
     {
-        _filteredItems.Clear();
-        var query = TxtSearch?.Text?.Trim() ?? string.Empty;
-
-        foreach (var item in _allItems)
+        _suppressSelectionChanged = true;
+        try
         {
-            if (FilterFav.IsChecked == true && !item.IsFavorite) continue;
-            if (FilterClips.IsChecked == true && !item.IsVideo) continue;
-            if (FilterShots.IsChecked == true && item.IsVideo) continue;
+            _filteredItems.Clear();
+            var query = TxtSearch?.Text?.Trim() ?? string.Empty;
 
-            if (!string.IsNullOrEmpty(query) &&
-                !item.DisplayName.Contains(query, StringComparison.OrdinalIgnoreCase) &&
-                !item.FileName.Contains(query, StringComparison.OrdinalIgnoreCase))
-                continue;
+            foreach (var item in _allItems)
+            {
+                if (FilterFav.IsChecked == true && !item.IsFavorite) continue;
+                if (FilterClips.IsChecked == true && !item.IsVideo) continue;
+                if (FilterShots.IsChecked == true && item.IsVideo) continue;
 
-            _filteredItems.Add(item);
+                if (!string.IsNullOrEmpty(query) &&
+                    !item.DisplayName.Contains(query, StringComparison.OrdinalIgnoreCase) &&
+                    !item.FileName.Contains(query, StringComparison.OrdinalIgnoreCase))
+                    continue;
+
+                _filteredItems.Add(item);
+            }
+
+            if (!string.IsNullOrEmpty(preservePath))
+            {
+                var match = _filteredItems.FirstOrDefault(i => i.FullPath == preservePath);
+                if (match != null)
+                    ClipListBox.SelectedItem = match;
+            }
         }
-
-        if (!string.IsNullOrEmpty(preservePath))
+        finally
         {
-            var match = _filteredItems.FirstOrDefault(i => i.FullPath == preservePath);
-            if (match != null)
-                ClipListBox.SelectedItem = match;
+            _suppressSelectionChanged = false;
         }
     }
 
@@ -323,6 +350,10 @@ public partial class MainWindow : Window
 
     private void ClipListBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
+        // Liste yenilenirken veya pencere arka planda/tepsideyken ASLA video oynatma
+        if (_suppressSelectionChanged || !IsVisible || WindowState == WindowState.Minimized)
+            return;
+
         StopPlayer();
 
         if (ClipListBox.SelectedItem is not ClipItem item || !File.Exists(item.FullPath))

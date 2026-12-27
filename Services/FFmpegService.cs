@@ -18,6 +18,7 @@ public sealed class FFmpegService : IDisposable
     private AppConfig _config;
     private readonly object _lock = new();
     private bool _isSaving;
+    private bool _timerPeriodActive;
     private string _lastError = string.Empty;
 
     public bool IsRecording
@@ -156,6 +157,7 @@ public sealed class FFmpegService : IDisposable
                         if (ReferenceEquals(_recorderProcess, proc))
                         {
                             _recorderProcess = null;
+                            DisableHighResTimer();
                             StopWasapi();
                             string tail;
                             lock (errTail)
@@ -179,6 +181,10 @@ public sealed class FFmpegService : IDisposable
                     return false;
                 }
 
+                // Windows Oyun Modu / %99 GPU oyun yükünde ddagrab yakalama döngüsünün aç kalmasını önle
+                try { proc.PriorityClass = ProcessPriorityClass.High; } catch { }
+                EnableHighResTimer();
+
                 proc.BeginErrorReadLine();
                 AttachToKillOnCloseJob(proc);
                 _recorderProcess = proc;
@@ -197,6 +203,29 @@ public sealed class FFmpegService : IDisposable
                 StatusMessage?.Invoke($"Kayıt başlatılamadı: {ex.Message}");
                 return false;
             }
+        }
+    }
+
+    [System.Runtime.InteropServices.DllImport("winmm.dll")]
+    private static extern uint timeBeginPeriod(uint uPeriod);
+
+    [System.Runtime.InteropServices.DllImport("winmm.dll")]
+    private static extern uint timeEndPeriod(uint uPeriod);
+
+    private void EnableHighResTimer()
+    {
+        if (!_timerPeriodActive)
+        {
+            try { timeBeginPeriod(1); _timerPeriodActive = true; } catch { }
+        }
+    }
+
+    private void DisableHighResTimer()
+    {
+        if (_timerPeriodActive)
+        {
+            try { timeEndPeriod(1); } catch { }
+            _timerPeriodActive = false;
         }
     }
 
@@ -265,9 +294,9 @@ public sealed class FFmpegService : IDisposable
         if (targetHeight.HasValue && targetHeight.Value < physicalHeight)
             sb.Append($"-vf \"hwdownload,format=bgra,scale=-2:{targetHeight.Value},format=yuv420p\" ");
 
-        // Video kodlama: sabit FPS (CFR) + sıfır B-frame ile akıcı NVENC H.264
+        // Video kodlama: sabit FPS (CFR), düşük gecikmeli NVENC H.264 ve sıfır B-frame
         var gop = fps * segSec;
-        sb.Append($"-fps_mode cfr -r {fps} -c:v h264_nvenc -preset p1 -rc cbr -b:v {bitrate}M -maxrate {bitrate + 4}M -bufsize {bitrate * 2}M -bf 0 -g {gop} -keyint_min {gop} -force_key_frames \"expr:gte(t,n_forced*{segSec})\" ");
+        sb.Append($"-fps_mode cfr -r {fps} -c:v h264_nvenc -preset p1 -tune ll -zerolatency 1 -rc cbr -b:v {bitrate}M -maxrate {bitrate + 4}M -bufsize {bitrate * 2}M -bf 0 -g {gop} -keyint_min {gop} -force_key_frames \"expr:gte(t,n_forced*{segSec})\" ");
 
         if (hasAudio)
             sb.Append("-c:a aac -b:a 160k -ar 48000 -ac 2 ");
@@ -368,6 +397,7 @@ public sealed class FFmpegService : IDisposable
         {
             proc = _recorderProcess;
             _recorderProcess = null;
+            DisableHighResTimer();
             StopWasapi();
         }
 
