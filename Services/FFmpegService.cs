@@ -280,8 +280,7 @@ public sealed class FFmpegService : IDisposable
             sb.Append("-map 0:v ");
         }
 
-        // Çözünürlük kontrolü: ekranla aynıysa sıfır kopyalı NVENC çalışır, farklıysa ölçeklenir
-        var primaryHeight = Screen.PrimaryScreen?.Bounds.Height ?? 1080;
+        // Çözünürlük kontrolü: DPI ölçeklemesinden (125%/150%) etkilenmemek için fiziksel piksel yüksekliğini al
         var res = _config.Resolution?.Trim() ?? "1080p";
         int? targetHeight = res switch
         {
@@ -289,12 +288,14 @@ public sealed class FFmpegService : IDisposable
             "1080p" => 1080,
             _ => null
         };
-        if (targetHeight.HasValue && targetHeight.Value != primaryHeight)
+        var physicalHeight = GetPhysicalPrimaryScreenHeight();
+        // Sadece gerçekten farklı bir fiziksel çözünürlük istenirse CPU ölçekleme yap; aksi halde sıfır kopyalı GPU kalır
+        if (targetHeight.HasValue && targetHeight.Value < physicalHeight)
             sb.Append($"-vf \"hwdownload,format=bgra,scale=-2:{targetHeight.Value},format=yuv420p\" ");
 
-        // Video kodlama: NVENC H.264 (GTX 1050 Ti için düşük gecikme)
+        // Video kodlama: sabit FPS (CFR) + sıfır B-frame ile akıcı NVENC H.264
         var gop = fps * segSec;
-        sb.Append($"-c:v h264_nvenc -preset p1 -tune ull -b:v {bitrate}M -maxrate {bitrate + 4}M -bufsize {bitrate * 2}M -g {gop} -keyint_min {gop} -force_key_frames \"expr:gte(t,n_forced*{segSec})\" ");
+        sb.Append($"-vsync cfr -r {fps} -c:v h264_nvenc -preset p1 -rc cbr -b:v {bitrate}M -maxrate {bitrate + 4}M -bufsize {bitrate * 2}M -bf 0 -g {gop} -keyint_min {gop} -force_key_frames \"expr:gte(t,n_forced*{segSec})\" ");
 
         if (useDesktop || useMic)
             sb.Append("-c:a aac -b:a 160k -ar 48000 -ac 2 ");
@@ -304,6 +305,45 @@ public sealed class FFmpegService : IDisposable
         sb.Append($"-f segment -segment_time {segSec} -segment_wrap {wrapCount} -reset_timestamps 1 \"{segPattern}\"");
 
         return sb.ToString();
+    }
+
+    [System.Runtime.InteropServices.DllImport("user32.dll")]
+    private static extern int GetSystemMetrics(int nIndex);
+
+    [System.Runtime.InteropServices.DllImport("user32.dll")]
+    private static extern IntPtr GetDC(IntPtr hWnd);
+
+    [System.Runtime.InteropServices.DllImport("user32.dll")]
+    private static extern int ReleaseDC(IntPtr hWnd, IntPtr hDC);
+
+    [System.Runtime.InteropServices.DllImport("gdi32.dll")]
+    private static extern int GetDeviceCaps(IntPtr hdc, int nIndex);
+
+    // DPI ölçeklemesinden (125%, 150% vb.) bağımsız gerçek fiziksel ekran yüksekliğini döndürür
+    private static int GetPhysicalPrimaryScreenHeight()
+    {
+        try
+        {
+            const int DesktopVertRes = 117; // DESKTOPVERTRES
+            var hdc = GetDC(IntPtr.Zero);
+            if (hdc != IntPtr.Zero)
+            {
+                try
+                {
+                    var h = GetDeviceCaps(hdc, DesktopVertRes);
+                    if (h >= 480) return h;
+                }
+                finally
+                {
+                    ReleaseDC(IntPtr.Zero, hdc);
+                }
+            }
+            return GetSystemMetrics(1);
+        }
+        catch
+        {
+            return Screen.PrimaryScreen?.Bounds.Height ?? 1080;
+        }
     }
 
     public void StopRecording()
