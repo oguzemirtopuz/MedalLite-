@@ -71,7 +71,7 @@ public partial class MainWindow : Window
             e.Cancel = true;
             StopPlayer();
             Hide();
-            _trayIcon?.ShowBalloonTip(1500, "MedalLite", "Arka planda çalışmaya devam ediyor.", ToolTipIcon.Info);
+            _trayIcon?.ShowBalloonTip(2000, "MedalLite", "Arka planda çalışmaya devam ediyor. Açmak için sistem tepsisindeki simgeye tıklayın.", ToolTipIcon.Info);
             return;
         }
 
@@ -96,14 +96,30 @@ public partial class MainWindow : Window
         menu.Items.Add(new ToolStripSeparator());
         menu.Items.Add("Çıkış", null, (_, _) => Dispatcher.Invoke(ExitApp));
 
+        System.Drawing.Icon trayGraphic = SystemIcons.Application;
+        var icoPath = Path.Combine(AppContext.BaseDirectory, "Assets", "app.ico");
+        if (File.Exists(icoPath))
+        {
+            try { trayGraphic = new System.Drawing.Icon(icoPath); } catch { }
+        }
+        else if (!string.IsNullOrEmpty(Environment.ProcessPath))
+        {
+            try { trayGraphic = System.Drawing.Icon.ExtractAssociatedIcon(Environment.ProcessPath) ?? SystemIcons.Application; } catch { }
+        }
+
         _trayIcon = new NotifyIcon
         {
-            Icon = SystemIcons.Application,
+            Icon = trayGraphic,
             Text = "MedalLite",
             ContextMenuStrip = menu,
             Visible = true
         };
         _trayIcon.DoubleClick += (_, _) => Dispatcher.Invoke(ShowFromTray);
+        _trayIcon.MouseClick += (_, e) =>
+        {
+            if (e.Button == MouseButtons.Left)
+                Dispatcher.Invoke(ShowFromTray);
+        };
     }
 
     private void ShowFromTray()
