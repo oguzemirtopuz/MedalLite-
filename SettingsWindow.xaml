@@ -36,6 +36,18 @@
                         <Grid Margin="0,0,0,8">
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="170"/>
+                            </Grid.ColumnDefinitions>
+                            <TextBlock Text="Yakalama Motoru:" VerticalAlignment="Center" Foreground="#D1D5DB"/>
+                            <ComboBox x:Name="CmbCaptureEngine" Grid.Column="1" Background="#1B1F2A" Foreground="#111318" Padding="6,4">
+                                <ComboBoxItem Content="WGC (Önerilen)"/>
+                                <ComboBoxItem Content="DXGI ddagrab"/>
+                            </ComboBox>
+                        </Grid>
+
+                        <Grid Margin="0,0,0,8">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*"/>
                                 <ColumnDefinition Width="120"/>
                             </Grid.ColumnDefinitions>
                             <TextBlock Text="Çözünürlük:" VerticalAlignment="Center" Foreground="#D1D5DB"/>

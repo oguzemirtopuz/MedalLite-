@@ -36,6 +36,8 @@ public partial class SettingsWindow : Window
         ChkStartWithWindows.IsChecked = StartupService.IsEnabled() || _config.StartWithWindows;
         ChkSoundEffects.IsChecked = _config.PlaySoundEffects;
 
+        CmbCaptureEngine.SelectedIndex = string.Equals(_config.CaptureEngine, "ddagrab", StringComparison.OrdinalIgnoreCase) ? 1 : 0;
+
         CmbResolution.SelectedIndex = _config.Resolution switch
         {
             "720p" => 0,
@@ -135,6 +137,7 @@ public partial class SettingsWindow : Window
 
         _config.ClipDurationSeconds = dur;
         _config.VideoBitrateMbps = bitrate;
+        _config.CaptureEngine = CmbCaptureEngine.SelectedIndex == 1 ? "ddagrab" : "WGC";
         _config.Resolution = CmbResolution.SelectedIndex switch
         {
             0 => "720p",

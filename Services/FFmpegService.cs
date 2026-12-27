@@ -14,6 +14,7 @@ public sealed class FFmpegService : IDisposable
 {
     private Process? _recorderProcess;
     private IntPtr _jobHandle = IntPtr.Zero;
+    private WgcCaptureService? _wgcCapture;
     private WasapiLoopbackService? _wasapiLoopback;
     private AppConfig _config;
     private readonly object _lock = new();
@@ -117,9 +118,11 @@ public sealed class FFmpegService : IDisposable
 
             EnsureDirectories();
             CleanBuffer();
+            StopWgc();
             StopWasapi();
 
-            var args = BuildRecorderArguments(out var skippedWarning, out var newWasapi);
+            var args = BuildRecorderArguments(out var skippedWarning, out var newWgc, out var newWasapi);
+            _wgcCapture = newWgc;
             _wasapiLoopback = newWasapi;
             try
             {
@@ -158,6 +161,7 @@ public sealed class FFmpegService : IDisposable
                         {
                             _recorderProcess = null;
                             DisableHighResTimer();
+                            StopWgc();
                             StopWasapi();
                             string tail;
                             lock (errTail)
@@ -176,6 +180,7 @@ public sealed class FFmpegService : IDisposable
 
                 if (!proc.Start())
                 {
+                    StopWgc();
                     StopWasapi();
                     _lastError = "FFmpeg başlatılamadı.";
                     return false;
@@ -190,7 +195,8 @@ public sealed class FFmpegService : IDisposable
                 _recorderProcess = proc;
                 _lastError = string.Empty;
                 RecordingStateChanged?.Invoke(true);
-                var status = $"Arka plan kaydı aktif ({_config.Resolution} {_config.FrameRate} FPS • NVENC).";
+                var engineLabel = _wgcCapture != null ? "WGC + NVENC" : "DXGI + NVENC";
+                var status = $"Arka plan kaydı aktif ({_config.Resolution} {_config.FrameRate} FPS • {engineLabel}).";
                 if (!string.IsNullOrWhiteSpace(skippedWarning))
                     status += $" {skippedWarning}";
                 StatusMessage?.Invoke(status);
@@ -198,6 +204,7 @@ public sealed class FFmpegService : IDisposable
             }
             catch (Exception ex)
             {
+                StopWgc();
                 StopWasapi();
                 _lastError = ex.Message;
                 StatusMessage?.Invoke($"Kayıt başlatılamadı: {ex.Message}");
@@ -229,6 +236,16 @@ public sealed class FFmpegService : IDisposable
         }
     }
 
+    private void StopWgc()
+    {
+        var w = _wgcCapture;
+        _wgcCapture = null;
+        if (w != null)
+        {
+            try { w.Dispose(); } catch { }
+        }
+    }
+
     private void StopWasapi()
     {
         var w = _wasapiLoopback;
@@ -239,8 +256,9 @@ public sealed class FFmpegService : IDisposable
         }
     }
 
-    private string BuildRecorderArguments(out string? skippedWarning, out WasapiLoopbackService? wasapi)
+    private string BuildRecorderArguments(out string? skippedWarning, out WgcCaptureService? wgc, out WasapiLoopbackService? wasapi)
     {
+        wgc = null;
         wasapi = null;
         var sb = new StringBuilder();
         var segSec = Math.Clamp(_config.SegmentDurationSeconds, 1, 5);
@@ -251,19 +269,46 @@ public sealed class FFmpegService : IDisposable
 
         sb.Append("-hide_banner -loglevel error ");
 
-        // Görüntü girişi: DXGI Desktop Duplication (yüksek kuyruk ile takılmasız masaüstü + oyun yakalama)
-        sb.Append($"-thread_queue_size 1024 -f lavfi -i \"ddagrab=framerate={fps}:draw_mouse=1\" ");
+        var wantWgc = !string.Equals(_config.CaptureEngine, "ddagrab", StringComparison.OrdinalIgnoreCase);
+        var useWgc = false;
+        var warnings = new List<string>();
+
+        if (wantWgc)
+        {
+            try
+            {
+                wgc = new WgcCaptureService(fps);
+                useWgc = true;
+            }
+            catch (Exception ex)
+            {
+                wgc?.Dispose();
+                wgc = null;
+                warnings.Add($"WGC başlatılamadı, ddagrab kullanılıyor: {ex.Message}");
+            }
+        }
+
+        if (useWgc && wgc != null)
+        {
+            // WGC + SetGPUThreadPriority(7): rawvideo BGRA pipe (küçük kuyruk = düşük RAM)
+            sb.Append($"-thread_queue_size 8 -f rawvideo -pixel_format bgra -video_size {wgc.Width}x{wgc.Height} -framerate {fps} -i \"{wgc.PipePath}\" ");
+        }
+        else
+        {
+            // Yedek motor: DXGI Desktop Duplication (ddagrab)
+            sb.Append($"-thread_queue_size 1024 -f lavfi -i \"ddagrab=framerate={fps}:draw_mouse=1\" ");
+        }
 
         var wantDesktop = _config.RecordDesktopAudio;
         var wantMic = _config.RecordMicrophone;
         var hasAudio = false;
-        skippedWarning = null;
 
         if (wantDesktop || wantMic)
         {
             // Tek bir C# WASAPI mikser borusu (dshow darboğazı olmadan tam 60 FPS video + pürüzsüz ses)
             wasapi = new WasapiLoopbackService(wantDesktop, wantMic, _config.MicrophoneDevice);
-            skippedWarning = wasapi.WarningMessage;
+            if (!string.IsNullOrWhiteSpace(wasapi.WarningMessage))
+                warnings.Add(wasapi.WarningMessage);
             if (wasapi.DesktopActive || wasapi.MicActive)
             {
                 sb.Append($"-thread_queue_size 2048 -f s16le -ar {wasapi.SampleRate} -ac {wasapi.Channels} -i \"{wasapi.PipePath}\" ");
@@ -275,6 +320,8 @@ public sealed class FFmpegService : IDisposable
                 wasapi = null;
             }
         }
+
+        skippedWarning = warnings.Count > 0 ? string.Join(" ", warnings) : null;
 
         if (hasAudio)
             sb.Append("-map 0:v -map 1:a ");
@@ -289,10 +336,18 @@ public sealed class FFmpegService : IDisposable
             "1080p" => 1080,
             _ => null
         };
-        var physicalHeight = GetPhysicalPrimaryScreenHeight();
-        // Sadece gerçekten farklı bir fiziksel çözünürlük istenirse CPU ölçekleme yap; aksi halde sıfır kopyalı GPU kalır
-        if (targetHeight.HasValue && targetHeight.Value < physicalHeight)
+        var sourceHeight = useWgc && wgc != null ? wgc.Height : GetPhysicalPrimaryScreenHeight();
+        if (useWgc)
+        {
+            if (targetHeight.HasValue && targetHeight.Value < sourceHeight)
+                sb.Append($"-vf \"scale=-2:{targetHeight.Value},format=yuv420p\" ");
+            else
+                sb.Append("-vf \"format=yuv420p\" ");
+        }
+        else if (targetHeight.HasValue && targetHeight.Value < sourceHeight)
+        {
             sb.Append($"-vf \"hwdownload,format=bgra,scale=-2:{targetHeight.Value},format=yuv420p\" ");
+        }
 
         // Video kodlama: sabit FPS (CFR), düşük gecikmeli NVENC H.264 ve sıfır B-frame
         var gop = fps * segSec;
@@ -398,6 +453,7 @@ public sealed class FFmpegService : IDisposable
             proc = _recorderProcess;
             _recorderProcess = null;
             DisableHighResTimer();
+            StopWgc();
             StopWasapi();
         }
 

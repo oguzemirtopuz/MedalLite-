@@ -10,6 +10,7 @@ public class AppConfig
     public string OutputDirectory { get; set; } = GetDefaultOutputDirectory();
     public int ClipDurationSeconds { get; set; } = 30;
     public string Resolution { get; set; } = "1080p"; // "720p", "1080p", "Orijinal"
+    public string CaptureEngine { get; set; } = "WGC"; // "WGC" veya "ddagrab"
     public int FrameRate { get; set; } = 60;
     public int VideoBitrateMbps { get; set; } = 12;
     public int SegmentDurationSeconds { get; set; } = 2;
