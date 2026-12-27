@@ -22,9 +22,11 @@ public class AppConfig
     public uint ScreenshotHotkeyModifiers { get; set; } = 0x0001; // MOD_ALT
     public uint ScreenshotHotkeyKey { get; set; } = 0x79;       // VK_F10
 
+    public const string AutoWasapiDevice = "WASAPI Loopback (Otomatik)";
+
     // Ses ayarları
     public bool RecordDesktopAudio { get; set; } = true;
-    public string DesktopAudioDevice { get; set; } = "virtual-audio-capturer";
+    public string DesktopAudioDevice { get; set; } = AutoWasapiDevice;
     public bool RecordMicrophone { get; set; } = true;
     public string MicrophoneDevice { get; set; } = "Microphone (High Definition Audio Device)";
     public bool PlaySoundEffects { get; set; } = true;
@@ -146,6 +148,8 @@ public class AppConfig
                 {
                     if (string.IsNullOrWhiteSpace(cfg.Resolution))
                         cfg.Resolution = "1080p";
+                    if (string.IsNullOrWhiteSpace(cfg.DesktopAudioDevice))
+                        cfg.DesktopAudioDevice = AutoWasapiDevice;
                     return cfg;
                 }
             }

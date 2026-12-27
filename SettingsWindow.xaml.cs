@@ -66,18 +66,26 @@ public partial class SettingsWindow : Window
         ChkMicAudio.IsChecked = _config.RecordMicrophone;
 
         var audioDevices = FFmpegService.ListAudioDevices(_config.FfmpegPath);
-        if (!string.IsNullOrWhiteSpace(_config.DesktopAudioDevice) && !audioDevices.Contains(_config.DesktopAudioDevice))
-            audioDevices.Insert(0, _config.DesktopAudioDevice);
-        if (!string.IsNullOrWhiteSpace(_config.MicrophoneDevice) && !audioDevices.Contains(_config.MicrophoneDevice))
-            audioDevices.Add(_config.MicrophoneDevice);
 
+        // Masaüstü sesi: WASAPI Loopback her zaman ilk sırada (ekstra sürücü gerektirmez)
+        CmbDesktopAudio.Items.Add(AppConfig.AutoWasapiDevice);
         foreach (var dev in audioDevices)
         {
             CmbDesktopAudio.Items.Add(dev);
             CmbMicAudio.Items.Add(dev);
         }
 
-        CmbDesktopAudio.SelectedItem = _config.DesktopAudioDevice;
+        if (!string.IsNullOrWhiteSpace(_config.DesktopAudioDevice) &&
+            !CmbDesktopAudio.Items.Contains(_config.DesktopAudioDevice))
+            CmbDesktopAudio.Items.Add(_config.DesktopAudioDevice);
+
+        if (!string.IsNullOrWhiteSpace(_config.MicrophoneDevice) &&
+            !CmbMicAudio.Items.Contains(_config.MicrophoneDevice))
+            CmbMicAudio.Items.Add(_config.MicrophoneDevice);
+
+        CmbDesktopAudio.SelectedItem = string.IsNullOrWhiteSpace(_config.DesktopAudioDevice)
+            ? AppConfig.AutoWasapiDevice
+            : _config.DesktopAudioDevice;
         CmbMicAudio.SelectedItem = _config.MicrophoneDevice;
     }
 

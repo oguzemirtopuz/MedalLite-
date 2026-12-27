@@ -13,6 +13,7 @@ namespace MedalLite.Services;
 public sealed class FFmpegService : IDisposable
 {
     private Process? _recorderProcess;
+    private WasapiLoopbackService? _wasapiLoopback;
     private AppConfig _config;
     private readonly object _lock = new();
     private bool _isSaving;
@@ -112,8 +113,10 @@ public sealed class FFmpegService : IDisposable
 
             EnsureDirectories();
             CleanBuffer();
+            StopWasapi();
 
-            var args = BuildRecorderArguments(out var skippedWarning);
+            var args = BuildRecorderArguments(out var skippedWarning, out var newWasapi);
+            _wasapiLoopback = newWasapi;
             try
             {
                 var psi = new ProcessStartInfo
@@ -150,6 +153,7 @@ public sealed class FFmpegService : IDisposable
                         if (ReferenceEquals(_recorderProcess, proc))
                         {
                             _recorderProcess = null;
+                            StopWasapi();
                             string tail;
                             lock (errTail)
                                 tail = string.Join(" | ", errTail);
@@ -167,6 +171,7 @@ public sealed class FFmpegService : IDisposable
 
                 if (!proc.Start())
                 {
+                    StopWasapi();
                     _lastError = "FFmpeg başlatılamadı.";
                     return false;
                 }
@@ -183,6 +188,7 @@ public sealed class FFmpegService : IDisposable
             }
             catch (Exception ex)
             {
+                StopWasapi();
                 _lastError = ex.Message;
                 StatusMessage?.Invoke($"Kayıt başlatılamadı: {ex.Message}");
                 return false;
@@ -190,8 +196,19 @@ public sealed class FFmpegService : IDisposable
         }
     }
 
-    private string BuildRecorderArguments(out string? skippedWarning)
+    private void StopWasapi()
     {
+        var w = _wasapiLoopback;
+        _wasapiLoopback = null;
+        if (w != null)
+        {
+            try { w.Dispose(); } catch { }
+        }
+    }
+
+    private string BuildRecorderArguments(out string? skippedWarning, out WasapiLoopbackService? wasapi)
+    {
+        wasapi = null;
         var sb = new StringBuilder();
         var segSec = Math.Clamp(_config.SegmentDurationSeconds, 1, 5);
         var fps = Math.Clamp(_config.FrameRate, 15, 120);
@@ -205,14 +222,31 @@ public sealed class FFmpegService : IDisposable
         sb.Append($"-f lavfi -i \"ddagrab=framerate={fps}:draw_mouse=1\" ");
 
         var availableDevices = ListAudioDevices(_config.FfmpegPath);
-        var useDesktop = _config.RecordDesktopAudio && !string.IsNullOrWhiteSpace(_config.DesktopAudioDevice);
+        var useDesktop = _config.RecordDesktopAudio;
         var useMic = _config.RecordMicrophone && !string.IsNullOrWhiteSpace(_config.MicrophoneDevice);
+        var useWasapi = false;
 
         var skipped = new List<string>();
-        if (useDesktop && !availableDevices.Contains(_config.DesktopAudioDevice))
+        if (useDesktop)
         {
-            useDesktop = false;
-            skipped.Add("Masaüstü sesi bulunamadı");
+            var isAutoWasapi = string.IsNullOrWhiteSpace(_config.DesktopAudioDevice) ||
+                               _config.DesktopAudioDevice == AppConfig.AutoWasapiDevice;
+            var hasDshowDesktop = !isAutoWasapi && availableDevices.Contains(_config.DesktopAudioDevice);
+
+            if (!hasDshowDesktop)
+            {
+                // Sürücüsüz Windows WASAPI Loopback (tüm PC'lerde oyun + Discord + masaüstü sesi)
+                try
+                {
+                    wasapi = new WasapiLoopbackService();
+                    useWasapi = true;
+                }
+                catch
+                {
+                    useDesktop = false;
+                    skipped.Add("Masaüstü sesi başlatılamadı");
+                }
+            }
         }
         if (useMic && !availableDevices.Contains(_config.MicrophoneDevice))
         {
@@ -222,7 +256,12 @@ public sealed class FFmpegService : IDisposable
         skippedWarning = skipped.Count > 0 ? $"({string.Join(", ", skipped)} - atlandı)" : null;
 
         if (useDesktop)
-            sb.Append($"-f dshow -thread_queue_size 512 -i \"audio={_config.DesktopAudioDevice}\" ");
+        {
+            if (useWasapi && wasapi != null)
+                sb.Append($"-f s16le -thread_queue_size 1024 -ar {wasapi.SampleRate} -ac {wasapi.Channels} -i \"{wasapi.PipePath}\" ");
+            else
+                sb.Append($"-f dshow -thread_queue_size 512 -i \"audio={_config.DesktopAudioDevice}\" ");
+        }
         if (useMic)
             sb.Append($"-f dshow -thread_queue_size 512 -i \"audio={_config.MicrophoneDevice}\" ");
 
@@ -274,6 +313,7 @@ public sealed class FFmpegService : IDisposable
         {
             proc = _recorderProcess;
             _recorderProcess = null;
+            StopWasapi();
         }
 
         if (proc == null)
