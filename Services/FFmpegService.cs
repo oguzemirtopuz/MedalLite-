@@ -154,6 +154,8 @@ public sealed class FFmpegService : IDisposable
 
                 proc.Exited += (_, _) =>
                 {
+                    lock (errTail)
+                        DiagLog.Write($"FFMPEG KAPANDI {string.Join(" | ", errTail)}");
                     string? errorToShow = null;
                     lock (_lock)
                     {
@@ -190,7 +192,8 @@ public sealed class FFmpegService : IDisposable
                 try { proc.PriorityClass = ProcessPriorityClass.High; } catch { }
                 EnableHighResTimer();
                 RaiseGpuPriority(Process.GetCurrentProcess(), "MedalLite");
-                RaiseGpuPriority(proc, "ffmpeg");
+                // ffmpeg GPU'yu henüz açmadan çağrı hata veriyor olabilir; 3 sn sonra dene
+                _ = Task.Delay(3000).ContinueWith(_ => RaiseGpuPriority(proc, "ffmpeg"));
                 DiagLog.Write($"KAYIT {args}");
 
                 proc.BeginErrorReadLine();
@@ -579,6 +582,7 @@ public sealed class FFmpegService : IDisposable
             // Önizleme küçük resmi oluştur
             await GenerateThumbnailAsync(outputFile);
 
+            DiagLog.Write($"KLIP {Path.GetFileName(outputFile)}");
             StatusMessage?.Invoke($"Klip kaydedildi: {Path.GetFileName(outputFile)}");
             return outputFile;
         }

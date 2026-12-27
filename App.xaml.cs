@@ -1,6 +1,7 @@
-using System.Threading;
+﻿using System.Threading;
 using System.Windows;
 using System.Windows.Threading;
+using MedalLite.Services;
 
 namespace MedalLite;
 
@@ -25,6 +26,23 @@ public partial class App : System.Windows.Application
             }
             catch { }
 
+            Shutdown(0);
+            return;
+        }
+
+        // Mutex kullanmayan eski bir sürüm arkada açıksa ikinci kopya olarak devam etme
+        var me = System.Diagnostics.Process.GetCurrentProcess();
+        DiagLog.Write($"BASLADI PID={me.Id} yol={Environment.ProcessPath}");
+        foreach (var other in System.Diagnostics.Process.GetProcessesByName(me.ProcessName))
+        {
+            if (other.Id == me.Id || other.SessionId != me.SessionId || other.WaitForExit(3000))
+                continue;
+
+            string path = "yol okunamadi";
+            try { path = other.MainModule?.FileName ?? path; } catch { }
+            DiagLog.Write($"BASKA KOPYA PID={other.Id} yol={path}");
+            System.Windows.MessageBox.Show(
+                $"Başka bir MedalLite zaten açık (PID {other.Id}):\n{path}\n\nÖnce onu kapat.", "MedalLite");
             Shutdown(0);
             return;
         }

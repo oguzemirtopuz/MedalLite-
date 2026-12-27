@@ -35,6 +35,8 @@ public sealed class WgcCaptureService : IDisposable
     private int _arrived; // son log aralığında WGC'den gelen kare sayısı
     private readonly ManualResetEventSlim _firstFrameEvent = new(false);
 
+    private readonly ManualResetEventSlim _initDone = new(false);
+    private Exception? _initException;
     private Thread? _pumpThread;
     private bool _disposed;
 
@@ -57,14 +59,20 @@ public sealed class WgcCaptureService : IDisposable
             0,
             1024 * 1024);
 
-        InitializeD3DAndWgc();
         _pumpThread = new Thread(RunPumpLoop)
         {
             IsBackground = true,
             Priority = ThreadPriority.Highest,
             Name = "MedalLite-WGC-Pump"
         };
+        _pumpThread.SetApartmentState(ApartmentState.MTA);
         _pumpThread.Start();
+
+        // Width ve Height bilgisini FFmpeg argümanlarında kullanmak için MTA kurulumunu bekle
+        if (!_initDone.Wait(5000))
+            throw new TimeoutException("WGC başlatma zaman aşımına uğradı.");
+        if (_initException != null)
+            throw _initException;
     }
 
     private void InitializeD3DAndWgc()
@@ -157,6 +165,16 @@ public sealed class WgcCaptureService : IDisposable
 
         _session = _framePool.CreateCaptureSession(_captureItem);
         try { _session.IsCursorCaptureEnabled = true; } catch { }
+        // Windows 10 21H2 (19044/19045)+ ve Windows 11'de sarı yakalama çerçevesini kapat
+        try
+        {
+            if (Windows.Foundation.Metadata.ApiInformation.IsPropertyPresent(
+                    "Windows.Graphics.Capture.GraphicsCaptureSession", "IsBorderRequired"))
+            {
+                _session.IsBorderRequired = false;
+            }
+        }
+        catch { }
     }
 
     private void OnFrameArrived(Direct3D11CaptureFramePool sender, object args)
@@ -220,9 +238,9 @@ public sealed class WgcCaptureService : IDisposable
                 _d3dContext.Unmap(_stagingTexture, 0);
             }
         }
-        catch
+        catch (Exception ex)
         {
-            // Ekran kilitlendiğinde / mod değiştiğinde tek kareyi atla
+            DiagLog.Write($"WGC kare hatasi: {ex.GetType().Name}: {ex.Message}");
         }
     }
 
@@ -230,15 +248,31 @@ public sealed class WgcCaptureService : IDisposable
     {
         try
         {
+            try
+            {
+                InitializeD3DAndWgc();
+            }
+            catch (Exception ex)
+            {
+                _initException = ex;
+                _initDone.Set();
+                return;
+            }
+            _initDone.Set();
+
+            DiagLog.Write($"WGC pump basladi ({Width}x{Height}@{_fps})");
             // Önce FFmpeg borusuna bağlanmayı bekle
             var waitTask = _pipeServer.WaitForConnectionAsync(_cts.Token);
             waitTask.GetAwaiter().GetResult();
+            DiagLog.Write("WGC pipe baglandi");
 
-            // Yakalamayı başlat
+            // Yakalamayı başlat (InitializeD3DAndWgc ile aynı MTA thread'inde!)
             _session?.StartCapture();
+            DiagLog.Write("WGC StartCapture ok");
 
             // İlk kareyi bekle (en fazla 3 sn)
-            _firstFrameEvent.Wait(3000, _cts.Token);
+            var gotFirst = _firstFrameEvent.Wait(3000, _cts.Token);
+            DiagLog.Write($"WGC ilk kare: {gotFirst}");
 
             var sw = Stopwatch.StartNew();
             double frameIntervalMs = 1000.0 / _fps;
@@ -298,9 +332,9 @@ public sealed class WgcCaptureService : IDisposable
         {
             // Normal kapanış
         }
-        catch
+        catch (Exception ex)
         {
-            // FFmpeg boruyu kapattıysa normaldir
+            DiagLog.Write($"WGC pump HATA: {ex.GetType().Name}: {ex.Message}");
         }
     }
 
@@ -322,6 +356,7 @@ public sealed class WgcCaptureService : IDisposable
         try { _stagingTexture?.Dispose(); } catch { }
         try { _d3dContext?.Dispose(); } catch { }
         try { _d3dDevice?.Dispose(); } catch { }
+        _initDone.Dispose();
         _firstFrameEvent.Dispose();
         _cts.Dispose();
     }
