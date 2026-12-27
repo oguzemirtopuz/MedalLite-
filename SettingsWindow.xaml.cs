@@ -65,28 +65,28 @@ public partial class SettingsWindow : Window
         ChkDesktopAudio.IsChecked = _config.RecordDesktopAudio;
         ChkMicAudio.IsChecked = _config.RecordMicrophone;
 
-        var audioDevices = FFmpegService.ListAudioDevices(_config.FfmpegPath);
-
-        // Masaüstü sesi: WASAPI Loopback her zaman ilk sırada (ekstra sürücü gerektirmez)
+        // Masaüstü sesi: sürücüsüz WASAPI Loopback (her Windows PC'de otomatik çalışır)
         CmbDesktopAudio.Items.Add(AppConfig.AutoWasapiDevice);
-        foreach (var dev in audioDevices)
-        {
-            CmbDesktopAudio.Items.Add(dev);
-            CmbMicAudio.Items.Add(dev);
-        }
+        CmbDesktopAudio.SelectedItem = AppConfig.AutoWasapiDevice;
 
-        if (!string.IsNullOrWhiteSpace(_config.DesktopAudioDevice) &&
-            !CmbDesktopAudio.Items.Contains(_config.DesktopAudioDevice))
-            CmbDesktopAudio.Items.Add(_config.DesktopAudioDevice);
+        // Mikrofonlar: doğrudan Windows WASAPI cihaz listesinden (<5 ms, FFmpeg gerekmez)
+        var micDevices = WasapiLoopbackService.ListCaptureDevices();
+        foreach (var dev in micDevices)
+            CmbMicAudio.Items.Add(dev);
 
         if (!string.IsNullOrWhiteSpace(_config.MicrophoneDevice) &&
             !CmbMicAudio.Items.Contains(_config.MicrophoneDevice))
-            CmbMicAudio.Items.Add(_config.MicrophoneDevice);
+        {
+            if (micDevices.Count > 0)
+                CmbMicAudio.SelectedIndex = 0;
+            else
+                CmbMicAudio.Items.Add(_config.MicrophoneDevice);
+        }
 
-        CmbDesktopAudio.SelectedItem = string.IsNullOrWhiteSpace(_config.DesktopAudioDevice)
-            ? AppConfig.AutoWasapiDevice
-            : _config.DesktopAudioDevice;
-        CmbMicAudio.SelectedItem = _config.MicrophoneDevice;
+        if (CmbMicAudio.SelectedItem == null && CmbMicAudio.Items.Contains(_config.MicrophoneDevice))
+            CmbMicAudio.SelectedItem = _config.MicrophoneDevice;
+        else if (CmbMicAudio.SelectedItem == null && CmbMicAudio.Items.Count > 0)
+            CmbMicAudio.SelectedIndex = 0;
         TxtUpdateStatus.Text = $"Mevcut sürüm: v{UpdateService.GetCurrentVersionString()}";
     }
 

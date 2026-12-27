@@ -222,67 +222,35 @@ public sealed class FFmpegService : IDisposable
 
         sb.Append("-hide_banner -loglevel error ");
 
-        // Görüntü girişi: DXGI Desktop Duplication (masaüstü + oyunlarda düşük CPU/RAM)
-        sb.Append($"-f lavfi -i \"ddagrab=framerate={fps}:draw_mouse=1\" ");
+        // Görüntü girişi: DXGI Desktop Duplication (yüksek kuyruk ile takılmasız masaüstü + oyun yakalama)
+        sb.Append($"-thread_queue_size 1024 -f lavfi -i \"ddagrab=framerate={fps}:draw_mouse=1\" ");
 
-        var availableDevices = ListAudioDevices(_config.FfmpegPath);
-        var useDesktop = _config.RecordDesktopAudio;
-        var useMic = _config.RecordMicrophone && !string.IsNullOrWhiteSpace(_config.MicrophoneDevice);
-        var useWasapi = false;
+        var wantDesktop = _config.RecordDesktopAudio;
+        var wantMic = _config.RecordMicrophone;
+        var hasAudio = false;
+        skippedWarning = null;
 
-        var skipped = new List<string>();
-        if (useDesktop)
+        if (wantDesktop || wantMic)
         {
-            var isAutoWasapi = string.IsNullOrWhiteSpace(_config.DesktopAudioDevice) ||
-                               _config.DesktopAudioDevice == AppConfig.AutoWasapiDevice;
-            var hasDshowDesktop = !isAutoWasapi && availableDevices.Contains(_config.DesktopAudioDevice);
-
-            if (!hasDshowDesktop)
+            // Tek bir C# WASAPI mikser borusu (dshow darboğazı olmadan tam 60 FPS video + pürüzsüz ses)
+            wasapi = new WasapiLoopbackService(wantDesktop, wantMic, _config.MicrophoneDevice);
+            skippedWarning = wasapi.WarningMessage;
+            if (wasapi.DesktopActive || wasapi.MicActive)
             {
-                // Sürücüsüz Windows WASAPI Loopback (tüm PC'lerde oyun + Discord + masaüstü sesi)
-                try
-                {
-                    wasapi = new WasapiLoopbackService();
-                    useWasapi = true;
-                }
-                catch
-                {
-                    useDesktop = false;
-                    skipped.Add("Masaüstü sesi başlatılamadı");
-                }
+                sb.Append($"-thread_queue_size 2048 -f s16le -ar {wasapi.SampleRate} -ac {wasapi.Channels} -i \"{wasapi.PipePath}\" ");
+                hasAudio = true;
+            }
+            else
+            {
+                wasapi.Dispose();
+                wasapi = null;
             }
         }
-        if (useMic && !availableDevices.Contains(_config.MicrophoneDevice))
-        {
-            useMic = false;
-            skipped.Add("Mikrofon bulunamadı");
-        }
-        skippedWarning = skipped.Count > 0 ? $"({string.Join(", ", skipped)} - atlandı)" : null;
 
-        if (useDesktop)
-        {
-            if (useWasapi && wasapi != null)
-                sb.Append($"-f s16le -thread_queue_size 2048 -ar {wasapi.SampleRate} -ac {wasapi.Channels} -i \"{wasapi.PipePath}\" ");
-            else
-                sb.Append($"-f dshow -thread_queue_size 1024 -i \"audio={_config.DesktopAudioDevice}\" ");
-        }
-        if (useMic)
-            sb.Append($"-f dshow -thread_queue_size 1024 -i \"audio={_config.MicrophoneDevice}\" ");
-
-        // Ses eşleme / miksleme (async=1:first_pts=0 ile senkron kayması ve takılma önlenir)
-        if (useDesktop && useMic)
-        {
-            sb.Append("-filter_complex \"[1:a]aresample=48000:async=1:first_pts=0[a1];[2:a]aresample=48000:async=1:first_pts=0[a2];[a1][a2]amix=inputs=2:duration=first:dropout_transition=0[aout]\" ");
-            sb.Append("-map 0:v -map \"[aout]\" ");
-        }
-        else if (useDesktop || useMic)
-        {
-            sb.Append("-af \"aresample=48000:async=1:first_pts=0\" -map 0:v -map 1:a ");
-        }
+        if (hasAudio)
+            sb.Append("-map 0:v -map 1:a ");
         else
-        {
             sb.Append("-map 0:v ");
-        }
 
         // Çözünürlük kontrolü: DPI ölçeklemesinden (125%/150%) etkilenmemek için fiziksel piksel yüksekliğini al
         var res = _config.Resolution?.Trim() ?? "1080p";
@@ -299,9 +267,9 @@ public sealed class FFmpegService : IDisposable
 
         // Video kodlama: sabit FPS (CFR) + sıfır B-frame ile akıcı NVENC H.264
         var gop = fps * segSec;
-        sb.Append($"-vsync cfr -r {fps} -c:v h264_nvenc -preset p1 -rc cbr -b:v {bitrate}M -maxrate {bitrate + 4}M -bufsize {bitrate * 2}M -bf 0 -g {gop} -keyint_min {gop} -force_key_frames \"expr:gte(t,n_forced*{segSec})\" ");
+        sb.Append($"-fps_mode cfr -r {fps} -c:v h264_nvenc -preset p1 -rc cbr -b:v {bitrate}M -maxrate {bitrate + 4}M -bufsize {bitrate * 2}M -bf 0 -g {gop} -keyint_min {gop} -force_key_frames \"expr:gte(t,n_forced*{segSec})\" ");
 
-        if (useDesktop || useMic)
+        if (hasAudio)
             sb.Append("-c:a aac -b:a 160k -ar 48000 -ac 2 ");
 
         // Ring buffer segment çıkışı: bu oturuma özel klasörde zaman damgalarını sıfırlamadan yaz

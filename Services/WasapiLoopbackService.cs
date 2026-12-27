@@ -1,32 +1,54 @@
-using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.IO.Pipes;
+using NAudio.CoreAudioApi;
 using NAudio.Wave;
 
 namespace MedalLite.Services;
 
-// Windows WASAPI Loopback ile masaüstü/oyun/Discord sesini yakalar ve
-// Stopwatch tabanlı örnek-saat (sample-clock) senkronizasyonu ile FFmpeg'e kaymasız aktarır.
+// Tek bir 48 kHz stereo s16le named pipe üzerinden masaüstü/oyun/Discord sesini (WASAPI Loopback)
+// ve mikrofonu (WASAPI Capture) FFmpeg'in dshow darboğazına girmeden C# içinde miksleyip aktarır.
 public sealed class WasapiLoopbackService : IDisposable
 {
+    public const int TargetSampleRate = 48000;
+    public const int TargetChannels = 2;
+    private const int BytesPerFrame = TargetChannels * 2; // s16le stereo = 4 byte/frame
+
     private readonly string _pipeName;
     private readonly NamedPipeServerStream _pipeServer;
-    private readonly WasapiLoopbackCapture _capture;
     private readonly CancellationTokenSource _cts = new();
-    private readonly ConcurrentQueue<byte[]> _audioQueue = new();
-    private readonly int _outputChannels;
-    private readonly int _sampleRate;
-    private readonly int _bytesPerFrame;
     private readonly Task _pumpTask;
+
+    private readonly bool _recordDesktop;
+    private readonly bool _recordMic;
+    private readonly string? _micDeviceName;
+
+    private WasapiLoopbackCapture? _desktopCapture;
+    private WasapiCapture? _micCapture;
+
+    private readonly FloatRingBuffer _desktopRing = new(TargetSampleRate * 2); // 2 sn kapasite (stereo float)
+    private readonly FloatRingBuffer _micRing = new(TargetSampleRate * 2);
+
+    private double _desktopResamplePos;
+    private double _micResamplePos;
+    private readonly object _desktopResampleLock = new();
+    private readonly object _micResampleLock = new();
+
     private volatile bool _connected;
     private bool _disposed;
 
     public string PipePath => $@"\\.\pipe\{_pipeName}";
-    public int SampleRate => _sampleRate;
-    public int Channels => _outputChannels;
+    public int SampleRate => TargetSampleRate;
+    public int Channels => TargetChannels;
+    public bool DesktopActive { get; private set; }
+    public bool MicActive { get; private set; }
+    public string? WarningMessage { get; private set; }
 
-    public WasapiLoopbackService()
+    public WasapiLoopbackService(bool recordDesktop, bool recordMic, string? micDeviceName = null)
     {
+        _recordDesktop = recordDesktop;
+        _recordMic = recordMic;
+        _micDeviceName = micDeviceName;
+
         _pipeName = $"MedalLiteAudio_{Guid.NewGuid():N}";
         _pipeServer = new NamedPipeServerStream(
             _pipeName,
@@ -35,18 +57,99 @@ public sealed class WasapiLoopbackService : IDisposable
             PipeTransmissionMode.Byte,
             PipeOptions.Asynchronous,
             0,
-            524288);
+            262144);
 
-        _capture = new WasapiLoopbackCapture();
-        var fmt = _capture.WaveFormat;
-        _sampleRate = fmt.SampleRate;
-        _outputChannels = Math.Clamp(fmt.Channels, 1, 2);
-        _bytesPerFrame = _outputChannels * 2; // s16le
+        var warnings = new List<string>();
 
-        _capture.DataAvailable += OnDataAvailable;
-        _capture.RecordingStopped += (_, _) => _cts.Cancel();
+        if (_recordDesktop)
+        {
+            try
+            {
+                _desktopCapture = new WasapiLoopbackCapture();
+                _desktopCapture.DataAvailable += OnDesktopData;
+                _desktopCapture.RecordingStopped += (_, _) => { DesktopActive = false; };
+                DesktopActive = true;
+            }
+            catch
+            {
+                DesktopActive = false;
+                warnings.Add("Masaüstü sesi başlatılamadı");
+            }
+        }
+
+        if (_recordMic)
+        {
+            try
+            {
+                var micDevice = FindCaptureDevice(_micDeviceName);
+                _micCapture = micDevice != null ? new WasapiCapture(micDevice) : new WasapiCapture();
+                _micCapture.DataAvailable += OnMicData;
+                _micCapture.RecordingStopped += (_, _) => { MicActive = false; };
+                MicActive = true;
+            }
+            catch
+            {
+                MicActive = false;
+                warnings.Add("Mikrofon bulunamadı");
+            }
+        }
+
+        if (warnings.Count > 0)
+            WarningMessage = $"({string.Join(", ", warnings)} - atlandı)";
 
         _pumpTask = Task.Run(RunPumpAsync);
+    }
+
+    public static List<string> ListCaptureDevices()
+    {
+        var list = new List<string>();
+        try
+        {
+            using var enumerator = new MMDeviceEnumerator();
+            var devices = enumerator.EnumerateAudioEndPoints(DataFlow.Capture, DeviceState.Active);
+            foreach (var dev in devices)
+            {
+                try
+                {
+                    if (!string.IsNullOrWhiteSpace(dev.FriendlyName) && !list.Contains(dev.FriendlyName))
+                        list.Add(dev.FriendlyName);
+                }
+                finally
+                {
+                    dev.Dispose();
+                }
+            }
+        }
+        catch { }
+        return list;
+    }
+
+    private static MMDevice? FindCaptureDevice(string? friendlyName)
+    {
+        using var enumerator = new MMDeviceEnumerator();
+        if (!string.IsNullOrWhiteSpace(friendlyName))
+        {
+            var devices = enumerator.EnumerateAudioEndPoints(DataFlow.Capture, DeviceState.Active);
+            MMDevice? match = null;
+            foreach (var dev in devices)
+            {
+                if (match == null &&
+                    (string.Equals(dev.FriendlyName, friendlyName, StringComparison.OrdinalIgnoreCase) ||
+                     dev.FriendlyName.Contains(friendlyName, StringComparison.OrdinalIgnoreCase) ||
+                     friendlyName.Contains(dev.FriendlyName, StringComparison.OrdinalIgnoreCase)))
+                {
+                    match = dev;
+                }
+                else
+                {
+                    dev.Dispose();
+                }
+            }
+            if (match != null) return match;
+        }
+
+        try { return enumerator.GetDefaultAudioEndpoint(DataFlow.Capture, Role.Communications); }
+        catch { return enumerator.GetDefaultAudioEndpoint(DataFlow.Capture, Role.Multimedia); }
     }
 
     private async Task RunPumpAsync()
@@ -56,44 +159,55 @@ public sealed class WasapiLoopbackService : IDisposable
             await _pipeServer.WaitForConnectionAsync(_cts.Token).ConfigureAwait(false);
             _connected = true;
 
+            try { _desktopCapture?.StartRecording(); } catch { DesktopActive = false; }
+            try { _micCapture?.StartRecording(); } catch { MicActive = false; }
+
             var sw = Stopwatch.StartNew();
             long framesSent = 0;
-            var silenceBuffer = new byte[_sampleRate / 10 * _bytesPerFrame]; // maks 100 ms tek seferde
 
-            _capture.StartRecording();
+            // Geçici karıştırma tamponları (maks 100 ms tek iterasyonda)
+            const int maxBatchFrames = TargetSampleRate / 10;
+            var deskBuf = new float[maxBatchFrames * TargetChannels];
+            var micBuf = new float[maxBatchFrames * TargetChannels];
+            var outBytes = new byte[maxBatchFrames * BytesPerFrame];
 
             while (!_cts.IsCancellationRequested && _pipeServer.IsConnected)
             {
-                // 1. Gerçek WASAPI ses verilerini sırayla gönder
-                while (_audioQueue.TryDequeue(out var chunk))
-                {
-                    if (!_pipeServer.IsConnected || _cts.IsCancellationRequested)
-                        return;
-                    await _pipeServer.WriteAsync(chunk, 0, chunk.Length, _cts.Token).ConfigureAwait(false);
-                    framesSent += chunk.Length / _bytesPerFrame;
-                }
+                long expectedFrames = (long)(sw.Elapsed.TotalSeconds * TargetSampleRate);
+                long deficit = expectedFrames - framesSent;
 
-                // 2. Duvar saatine (Stopwatch) göre kaç kare gönderilmiş olmalıydı?
-                long expectedFrames = (long)(sw.Elapsed.TotalSeconds * _sampleRate);
-                long deficitFrames = expectedFrames - framesSent;
-
-                // Yalnızca gerçek ses 40 ms'den fazla gerideyse (sessiz anlarda) tam eksik kadar sessizlik doldur
-                long minGapFrames = _sampleRate / 25; // 40 ms
-                if (deficitFrames >= minGapFrames)
+                if (deficit > 0)
                 {
-                    long framesToPad = deficitFrames - (_sampleRate / 100); // 10 ms pay bırak
-                    while (framesToPad > 0 && !_cts.IsCancellationRequested && _pipeServer.IsConnected)
+                    int batchFrames = (int)Math.Min(deficit, maxBatchFrames);
+                    int sampleCount = batchFrames * TargetChannels;
+
+                    // İki kanaldan da tam olarak batchFrames kadar örnek oku (yoksa 0.0f sessizlik doldur)
+                    int deskRead = _desktopRing.ReadStereo(deskBuf, batchFrames);
+                    int micRead = _micRing.ReadStereo(micBuf, batchFrames);
+
+                    if (deskRead < sampleCount)
+                        Array.Clear(deskBuf, deskRead, sampleCount - deskRead);
+                    if (micRead < sampleCount)
+                        Array.Clear(micBuf, micRead, sampleCount - micRead);
+
+                    // Soft-clamp ile s16le stereo karıştırma
+                    for (int i = 0; i < sampleCount; i++)
                     {
-                        int maxFramesInBuf = silenceBuffer.Length / _bytesPerFrame;
-                        int batchFrames = (int)Math.Min(framesToPad, maxFramesInBuf);
-                        int batchBytes = batchFrames * _bytesPerFrame;
-                        await _pipeServer.WriteAsync(silenceBuffer, 0, batchBytes, _cts.Token).ConfigureAwait(false);
-                        framesSent += batchFrames;
-                        framesToPad -= batchFrames;
+                        float mixed = deskBuf[i] + micBuf[i];
+                        if (mixed > 1f) mixed = 1f;
+                        else if (mixed < -1f) mixed = -1f;
+
+                        short s = (short)(mixed * 32767f);
+                        int byteIdx = i * 2;
+                        outBytes[byteIdx] = (byte)(s & 0xFF);
+                        outBytes[byteIdx + 1] = (byte)((s >> 8) & 0xFF);
                     }
+
+                    await _pipeServer.WriteAsync(outBytes.AsMemory(0, batchFrames * BytesPerFrame), _cts.Token).ConfigureAwait(false);
+                    framesSent += batchFrames;
                 }
 
-                await Task.Delay(10, _cts.Token).ConfigureAwait(false);
+                await Task.Delay(5, _cts.Token).ConfigureAwait(false);
             }
         }
         catch (OperationCanceledException)
@@ -102,75 +216,97 @@ public sealed class WasapiLoopbackService : IDisposable
         }
         catch
         {
-            // FFmpeg kapandıysa boru kapanması normaldir
+            // FFmpeg boruyu kapattıysa normaldir
         }
         finally
         {
             _connected = false;
-            try { _capture.StopRecording(); } catch { }
+            try { _desktopCapture?.StopRecording(); } catch { }
+            try { _micCapture?.StopRecording(); } catch { }
         }
     }
 
-    private void OnDataAvailable(object? sender, WaveInEventArgs e)
+    private void OnDesktopData(object? sender, WaveInEventArgs e)
     {
-        if (!_connected || _cts.IsCancellationRequested || e.BytesRecorded <= 0)
+        if (!_connected || _cts.IsCancellationRequested || e.BytesRecorded <= 0 || _desktopCapture == null)
             return;
-
-        try
-        {
-            var fmt = _capture.WaveFormat;
-            var pcm16 = ConvertToS16Le(e.Buffer, e.BytesRecorded, fmt, _outputChannels);
-            if (pcm16.Length > 0)
-            {
-                if (_audioQueue.Count > 150)
-                    _audioQueue.TryDequeue(out _);
-                _audioQueue.Enqueue(pcm16);
-            }
-        }
-        catch
-        {
-            // Dönüştürme hatasında sessizce geç
-        }
+        PushResampled(e.Buffer, e.BytesRecorded, _desktopCapture.WaveFormat, _desktopRing, _desktopResampleLock, ref _desktopResamplePos);
     }
 
-    private static byte[] ConvertToS16Le(byte[] input, int bytesRecorded, WaveFormat fmt, int outChannels)
+    private void OnMicData(object? sender, WaveInEventArgs e)
+    {
+        if (!_connected || _cts.IsCancellationRequested || e.BytesRecorded <= 0 || _micCapture == null)
+            return;
+        PushResampled(e.Buffer, e.BytesRecorded, _micCapture.WaveFormat, _micRing, _micResampleLock, ref _micResamplePos);
+    }
+
+    private static void PushResampled(byte[] raw, int bytesRecorded, WaveFormat fmt, FloatRingBuffer targetRing, object sync, ref double resamplePos)
     {
         var inChannels = Math.Max(1, fmt.Channels);
         var bytesPerSample = Math.Max(1, fmt.BitsPerSample / 8);
         var frameSize = inChannels * bytesPerSample;
-        var frameCount = bytesRecorded / frameSize;
-        if (frameCount <= 0) return Array.Empty<byte>();
+        var inFrames = bytesRecorded / frameSize;
+        if (inFrames <= 0) return;
 
-        var output = new byte[frameCount * outChannels * 2];
         var isFloat = fmt.Encoding == WaveFormatEncoding.IeeeFloat ||
                       (fmt.Encoding == WaveFormatEncoding.Extensible && fmt is WaveFormatExtensible ext &&
                        ext.SubFormat == new Guid("00000003-0000-0010-8000-00aa00389b71"));
 
-        for (int f = 0; f < frameCount; f++)
+        static float ReadSample(byte[] buf, int offset, int bps, bool flt)
         {
-            int frameOffset = f * frameSize;
-            for (int c = 0; c < outChannels; c++)
+            if (flt && bps == 4) return BitConverter.ToSingle(buf, offset);
+            if (bps == 2) return BitConverter.ToInt16(buf, offset) / 32768f;
+            if (bps == 3)
             {
-                int srcCh = Math.Min(c, inChannels - 1);
-                int sampleOffset = frameOffset + srcCh * bytesPerSample;
-                float sample = 0f;
-
-                if (isFloat && bytesPerSample == 4)
-                    sample = BitConverter.ToSingle(input, sampleOffset);
-                else if (bytesPerSample == 2)
-                    sample = BitConverter.ToInt16(input, sampleOffset) / 32768f;
-                else if (bytesPerSample == 4)
-                    sample = BitConverter.ToInt32(input, sampleOffset) / 2147483648f;
-
-                sample = Math.Clamp(sample, -1f, 1f);
-                short val = (short)(sample * 32767f);
-                int outIdx = (f * outChannels + c) * 2;
-                output[outIdx] = (byte)(val & 0xFF);
-                output[outIdx + 1] = (byte)((val >> 8) & 0xFF);
+                int val = buf[offset] | (buf[offset + 1] << 8) | ((sbyte)buf[offset + 2] << 16);
+                return val / 8388608f;
             }
+            if (bps == 4) return BitConverter.ToInt32(buf, offset) / 2147483648f;
+            return 0f;
         }
 
-        return output;
+        lock (sync)
+        {
+            // Aynı örnekleme hızındaysa (48000 Hz) sıfır enterpolasyonla doğrudan yaz
+            if (fmt.SampleRate == TargetSampleRate)
+            {
+                for (int f = 0; f < inFrames; f++)
+                {
+                    int off = f * frameSize;
+                    float l = ReadSample(raw, off, bytesPerSample, isFloat);
+                    float r = inChannels > 1 ? ReadSample(raw, off + bytesPerSample, bytesPerSample, isFloat) : l;
+                    targetRing.WriteStereoFrame(l, r);
+                }
+            }
+            else
+            {
+                double step = (double)fmt.SampleRate / TargetSampleRate;
+                while (resamplePos < inFrames)
+                {
+                    int idx = (int)resamplePos;
+                    int nextIdx = Math.Min(idx + 1, inFrames - 1);
+                    float frac = (float)(resamplePos - idx);
+
+                    int off0 = idx * frameSize;
+                    int off1 = nextIdx * frameSize;
+
+                    float l0 = ReadSample(raw, off0, bytesPerSample, isFloat);
+                    float l1 = ReadSample(raw, off1, bytesPerSample, isFloat);
+                    float r0 = inChannels > 1 ? ReadSample(raw, off0 + bytesPerSample, bytesPerSample, isFloat) : l0;
+                    float r1 = inChannels > 1 ? ReadSample(raw, off1 + bytesPerSample, bytesPerSample, isFloat) : l1;
+
+                    targetRing.WriteStereoFrame(l0 + (l1 - l0) * frac, r0 + (r1 - r0) * frac);
+                    resamplePos += step;
+                }
+                resamplePos -= inFrames;
+                if (resamplePos < 0) resamplePos = 0;
+            }
+
+            // Aşırı gecikme / kayma birikirse en eski fazlayı 80 ms'ye indir (yankı/tekrar oluşmaz)
+            const int maxBufferedFrames = TargetSampleRate / 4; // 250 ms
+            const int trimToFrames = TargetSampleRate / 12;     // ~83 ms
+            targetRing.TrimIfOver(maxBufferedFrames, trimToFrames);
+        }
     }
 
     public void Dispose()
@@ -180,10 +316,83 @@ public sealed class WasapiLoopbackService : IDisposable
         _connected = false;
         _cts.Cancel();
 
-        try { _capture.StopRecording(); } catch { }
-        try { _capture.Dispose(); } catch { }
+        try { _desktopCapture?.StopRecording(); } catch { }
+        try { _desktopCapture?.Dispose(); } catch { }
+        try { _micCapture?.StopRecording(); } catch { }
+        try { _micCapture?.Dispose(); } catch { }
         try { _pipeServer.Dispose(); } catch { }
         try { _pumpTask.Wait(500); } catch { }
         _cts.Dispose();
+    }
+
+    // İş parçacığı güvenli stereo float halka tamponu
+    private sealed class FloatRingBuffer
+    {
+        private readonly float[] _left;
+        private readonly float[] _right;
+        private readonly int _capacity;
+        private readonly object _lock = new();
+        private int _readPos;
+        private int _writePos;
+        private int _count;
+
+        public FloatRingBuffer(int capacityFrames)
+        {
+            _capacity = capacityFrames;
+            _left = new float[capacityFrames];
+            _right = new float[capacityFrames];
+        }
+
+        public void WriteStereoFrame(float l, float r)
+        {
+            lock (_lock)
+            {
+                _left[_writePos] = l;
+                _right[_writePos] = r;
+                _writePos++;
+                if (_writePos == _capacity) _writePos = 0;
+
+                if (_count < _capacity)
+                {
+                    _count++;
+                }
+                else
+                {
+                    _readPos++;
+                    if (_readPos == _capacity) _readPos = 0;
+                }
+            }
+        }
+
+        public int ReadStereo(float[] interleavedDest, int frames)
+        {
+            lock (_lock)
+            {
+                int toRead = Math.Min(frames, _count);
+                for (int i = 0; i < toRead; i++)
+                {
+                    int idx = i * 2;
+                    interleavedDest[idx] = _left[_readPos];
+                    interleavedDest[idx + 1] = _right[_readPos];
+                    _readPos++;
+                    if (_readPos == _capacity) _readPos = 0;
+                }
+                _count -= toRead;
+                return toRead * 2;
+            }
+        }
+
+        public void TrimIfOver(int maxFrames, int keepFrames)
+        {
+            lock (_lock)
+            {
+                if (_count > maxFrames)
+                {
+                    int drop = _count - keepFrames;
+                    _readPos = (_readPos + drop) % _capacity;
+                    _count = keepFrames;
+                }
+            }
+        }
     }
 }
