@@ -1,22 +1,23 @@
+using System.Collections.Concurrent;
 using System.IO.Pipes;
 using NAudio.Wave;
 
 namespace MedalLite.Services;
 
 // Windows WASAPI Loopback ile ekstra sürücü gerektirmeden masaüstü/oyun/Discord sesini yakalar
-// ve isimlendirilmiş boru (named pipe) üzerinden FFmpeg'e s16le PCM olarak aktarır.
+// ve isimlendirilmiş boru (named pipe) üzerinden FFmpeg'e kesintisiz s16le PCM olarak aktarır.
 public sealed class WasapiLoopbackService : IDisposable
 {
     private readonly string _pipeName;
     private readonly NamedPipeServerStream _pipeServer;
     private readonly WasapiLoopbackCapture _capture;
     private readonly CancellationTokenSource _cts = new();
-    private readonly object _writeLock = new();
+    private readonly ConcurrentQueue<byte[]> _audioQueue = new();
     private readonly int _outputChannels;
     private readonly int _sampleRate;
     private readonly byte[] _silenceChunk;
-    private long _lastDataTickUtc;
-    private Task? _pumpTask;
+    private readonly Task _pumpTask;
+    private long _lastRealAudioTickUtc;
     private volatile bool _connected;
     private bool _disposed;
 
@@ -34,21 +35,21 @@ public sealed class WasapiLoopbackService : IDisposable
             PipeTransmissionMode.Byte,
             PipeOptions.Asynchronous,
             0,
-            262144);
+            524288);
 
         _capture = new WasapiLoopbackCapture();
         var fmt = _capture.WaveFormat;
         _sampleRate = fmt.SampleRate;
         _outputChannels = Math.Clamp(fmt.Channels, 1, 2);
 
-        // 20 ms sessizlik tamponu (s16le): sessiz anlarda FFmpeg video akışının takılmasını önler
+        // 20 ms sessizlik tamponu (s16le)
         var framesPer20Ms = Math.Max(1, _sampleRate / 50);
         _silenceChunk = new byte[framesPer20Ms * _outputChannels * 2];
 
         _capture.DataAvailable += OnDataAvailable;
         _capture.RecordingStopped += (_, _) => _cts.Cancel();
 
-        // FFmpeg boruya bağlanmayı arka planda bekler
+        // Tek bir yazıcı görev: veri çakışmasını ve kesik/takılmalı sesi tamamen önler
         _pumpTask = Task.Run(RunPumpAsync);
     }
 
@@ -58,18 +59,35 @@ public sealed class WasapiLoopbackService : IDisposable
         {
             await _pipeServer.WaitForConnectionAsync(_cts.Token).ConfigureAwait(false);
             _connected = true;
-            _lastDataTickUtc = Environment.TickCount64;
+            _lastRealAudioTickUtc = Environment.TickCount64;
             _capture.StartRecording();
 
-            // Sessiz anlarda 20 ms aralıklarla sıfır PCM göndererek boruyu canlı tut
             while (!_cts.IsCancellationRequested && _pipeServer.IsConnected)
             {
-                await Task.Delay(20, _cts.Token).ConfigureAwait(false);
-                if (Environment.TickCount64 - Interlocked.Read(ref _lastDataTickUtc) >= 40)
+                bool wroteAny = false;
+                while (_audioQueue.TryDequeue(out var chunk))
                 {
-                    WriteBytes(_silenceChunk, _silenceChunk.Length);
-                    Interlocked.Exchange(ref _lastDataTickUtc, Environment.TickCount64);
+                    if (!_pipeServer.IsConnected || _cts.IsCancellationRequested)
+                        return;
+                    await _pipeServer.WriteAsync(chunk, 0, chunk.Length, _cts.Token).ConfigureAwait(false);
+                    wroteAny = true;
                 }
+
+                if (wroteAny)
+                {
+                    // Kuyruktan gerçek ses yazıldıysa hemen beklemeden kısa bir nefes ver
+                    await Task.Delay(5, _cts.Token).ConfigureAwait(false);
+                    continue;
+                }
+
+                // Gerçek ses akarken araya ASLA sessizlik sokma:
+                // yalnızca >= 250 ms boyunca hiç WASAPI verisi gelmediyse sessizlik gönder (tam sessiz ortam)
+                if (Environment.TickCount64 - Interlocked.Read(ref _lastRealAudioTickUtc) >= 250)
+                {
+                    await _pipeServer.WriteAsync(_silenceChunk, 0, _silenceChunk.Length, _cts.Token).ConfigureAwait(false);
+                }
+
+                await Task.Delay(15, _cts.Token).ConfigureAwait(false);
             }
         }
         catch (OperationCanceledException)
@@ -98,31 +116,16 @@ public sealed class WasapiLoopbackService : IDisposable
             var pcm16 = ConvertToS16Le(e.Buffer, e.BytesRecorded, fmt, _outputChannels);
             if (pcm16.Length > 0)
             {
-                WriteBytes(pcm16, pcm16.Length);
-                Interlocked.Exchange(ref _lastDataTickUtc, Environment.TickCount64);
+                Interlocked.Exchange(ref _lastRealAudioTickUtc, Environment.TickCount64);
+                // Aşırı bellek birikmesini önle (en fazla ~2 saniye tampon)
+                if (_audioQueue.Count > 200)
+                    _audioQueue.TryDequeue(out _);
+                _audioQueue.Enqueue(pcm16);
             }
         }
         catch
         {
-            // Boru yazma hatasında sessizce çık
-        }
-    }
-
-    private void WriteBytes(byte[] buffer, int count)
-    {
-        if (!_connected || !_pipeServer.IsConnected) return;
-        lock (_writeLock)
-        {
-            if (!_pipeServer.IsConnected) return;
-            try
-            {
-                _pipeServer.Write(buffer, 0, count);
-            }
-            catch
-            {
-                _connected = false;
-                _cts.Cancel();
-            }
+            // Dönüştürme hatasında sessizce geç
         }
     }
 
@@ -149,17 +152,11 @@ public sealed class WasapiLoopbackService : IDisposable
                 float sample = 0f;
 
                 if (isFloat && bytesPerSample == 4)
-                {
                     sample = BitConverter.ToSingle(input, sampleOffset);
-                }
                 else if (bytesPerSample == 2)
-                {
                     sample = BitConverter.ToInt16(input, sampleOffset) / 32768f;
-                }
                 else if (bytesPerSample == 4)
-                {
                     sample = BitConverter.ToInt32(input, sampleOffset) / 2147483648f;
-                }
 
                 sample = Math.Clamp(sample, -1f, 1f);
                 short val = (short)(sample * 32767f);
@@ -182,7 +179,7 @@ public sealed class WasapiLoopbackService : IDisposable
         try { _capture.StopRecording(); } catch { }
         try { _capture.Dispose(); } catch { }
         try { _pipeServer.Dispose(); } catch { }
-        try { _pumpTask?.Wait(500); } catch { }
+        try { _pumpTask.Wait(500); } catch { }
         _cts.Dispose();
     }
 }

@@ -258,22 +258,22 @@ public sealed class FFmpegService : IDisposable
         if (useDesktop)
         {
             if (useWasapi && wasapi != null)
-                sb.Append($"-f s16le -thread_queue_size 1024 -ar {wasapi.SampleRate} -ac {wasapi.Channels} -i \"{wasapi.PipePath}\" ");
+                sb.Append($"-f s16le -thread_queue_size 2048 -ar {wasapi.SampleRate} -ac {wasapi.Channels} -i \"{wasapi.PipePath}\" ");
             else
-                sb.Append($"-f dshow -thread_queue_size 512 -i \"audio={_config.DesktopAudioDevice}\" ");
+                sb.Append($"-f dshow -thread_queue_size 1024 -i \"audio={_config.DesktopAudioDevice}\" ");
         }
         if (useMic)
-            sb.Append($"-f dshow -thread_queue_size 512 -i \"audio={_config.MicrophoneDevice}\" ");
+            sb.Append($"-f dshow -thread_queue_size 1024 -i \"audio={_config.MicrophoneDevice}\" ");
 
-        // Ses eşleme / miksleme
+        // Ses eşleme / miksleme (async=1:first_pts=0 ile senkron kayması ve takılma önlenir)
         if (useDesktop && useMic)
         {
-            sb.Append("-filter_complex \"[1:a]aresample=48000[a1];[2:a]aresample=48000[a2];[a1][a2]amix=inputs=2:duration=first:dropout_transition=0[aout]\" ");
+            sb.Append("-filter_complex \"[1:a]aresample=48000:async=1:first_pts=0[a1];[2:a]aresample=48000:async=1:first_pts=0[a2];[a1][a2]amix=inputs=2:duration=first:dropout_transition=0[aout]\" ");
             sb.Append("-map 0:v -map \"[aout]\" ");
         }
         else if (useDesktop || useMic)
         {
-            sb.Append("-map 0:v -map 1:a ");
+            sb.Append("-af \"aresample=48000:async=1:first_pts=0\" -map 0:v -map 1:a ");
         }
         else
         {
@@ -376,9 +376,10 @@ public sealed class FFmpegService : IDisposable
             var segSec = Math.Clamp(_config.SegmentDurationSeconds, 1, 5);
             var neededCount = Math.Max(1, (int)Math.Ceiling((double)durationSeconds / segSec));
 
+            var cutoffUtc = DateTime.UtcNow.AddSeconds(-(durationSeconds + 20));
             var allSegments = Directory.GetFiles(BufferDir, "seg_*.ts")
                 .Select(p => new FileInfo(p))
-                .Where(f => f.Length > 1024)
+                .Where(f => f.Length > 1024 && f.LastWriteTimeUtc >= cutoffUtc)
                 .OrderBy(f => f.LastWriteTimeUtc)
                 .ToList();
 
@@ -404,8 +405,8 @@ public sealed class FFmpegService : IDisposable
             var lines = selected.Select(f => $"file '{f.FullName.Replace("\\", "/").Replace("'", "'\\''")}'");
             await File.WriteAllLinesAsync(concatListPath, lines, new UTF8Encoding(false));
 
-            // -c copy ile sıfır kalite kaybı ve anlık birleştirme
-            var args = $"-hide_banner -loglevel error -f concat -safe 0 -i \"{concatListPath}\" -c copy -movflags +faststart -y \"{outputFile}\"";
+            // -t ve +genpts ile klip süresi ASLA ayarlanan süreyi aşmaz (bozuk 3:30 süre hatasını önler)
+            var args = $"-hide_banner -loglevel error -fflags +genpts -f concat -safe 0 -i \"{concatListPath}\" -t {durationSeconds} -c copy -avoid_negative_ts make_zero -movflags +faststart -y \"{outputFile}\"";
             var ok = await RunFfmpegOnceAsync(args, 30000);
             if (!ok || !File.Exists(outputFile))
             {
