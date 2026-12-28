@@ -11,6 +11,8 @@ public class AppConfig
     public int ClipDurationSeconds { get; set; } = 30;
     public string Resolution { get; set; } = "1080p"; // "720p", "1080p", "Orijinal"
     public string CaptureEngine { get; set; } = "WGC"; // "WGC" veya "ddagrab"
+    // Yönetici olarak çalışırken GPU zamanlama önceliğini Realtime (5) yap (false = her zaman High (4))
+    public bool UseRealtimeGpuPriority { get; set; } = true;
     public int FrameRate { get; set; } = 60;
     public int VideoBitrateMbps { get; set; } = 12;
     public int SegmentDurationSeconds { get; set; } = 2;

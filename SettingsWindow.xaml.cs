@@ -34,6 +34,7 @@ public partial class SettingsWindow : Window
         TxtOutputDir.Text = _config.OutputDirectory;
         ChkAutoStart.IsChecked = _config.AutoStartRecording;
         ChkStartWithWindows.IsChecked = StartupService.IsEnabled() || _config.StartWithWindows;
+        ChkRealtimeGpuPriority.IsChecked = _config.UseRealtimeGpuPriority;
         ChkSoundEffects.IsChecked = _config.PlaySoundEffects;
 
         CmbCaptureEngine.SelectedIndex = string.Equals(_config.CaptureEngine, "ddagrab", StringComparison.OrdinalIgnoreCase) ? 1 : 0;
@@ -41,11 +42,17 @@ public partial class SettingsWindow : Window
         CmbResolution.SelectedIndex = _config.Resolution switch
         {
             "720p" => 0,
-            "Orijinal" => 2,
+            "1440p" => 2,
+            "Orijinal" => 3,
             _ => 1
         };
 
-        CmbFps.SelectedIndex = _config.FrameRate <= 30 ? 0 : 1;
+        CmbFps.SelectedIndex = _config.FrameRate switch
+        {
+            <= 30 => 0,
+            >= 90 => 2,
+            _ => 1
+        };
 
         foreach (var (label, vk) in SupportedKeys)
         {
@@ -141,13 +148,20 @@ public partial class SettingsWindow : Window
         _config.Resolution = CmbResolution.SelectedIndex switch
         {
             0 => "720p",
-            2 => "Orijinal",
+            2 => "1440p",
+            3 => "Orijinal",
             _ => "1080p"
         };
-        _config.FrameRate = CmbFps.SelectedIndex == 0 ? 30 : 60;
+        _config.FrameRate = CmbFps.SelectedIndex switch
+        {
+            0 => 30,
+            2 => 120,
+            _ => 60
+        };
         _config.OutputDirectory = TxtOutputDir.Text.Trim();
         _config.AutoStartRecording = ChkAutoStart.IsChecked == true;
         _config.StartWithWindows = ChkStartWithWindows.IsChecked == true;
+        _config.UseRealtimeGpuPriority = ChkRealtimeGpuPriority.IsChecked == true;
         _config.PlaySoundEffects = ChkSoundEffects.IsChecked == true;
 
         StartupService.SetEnabled(_config.StartWithWindows);

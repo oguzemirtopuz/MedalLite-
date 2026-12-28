@@ -132,13 +132,63 @@ public sealed class FFmpegService : IDisposable
                     Arguments = args,
                     UseShellExecute = false,
                     RedirectStandardInput = true,
+                    RedirectStandardOutput = true,
                     RedirectStandardError = true,
                     CreateNoWindow = true,
+                    StandardOutputEncoding = Encoding.UTF8,
                     StandardErrorEncoding = Encoding.UTF8
                 };
 
                 var proc = new Process { StartInfo = psi, EnableRaisingEvents = true };
                 var errTail = new Queue<string>();
+
+                // -progress pipe:1 çıktısından saniyelik frame/dup/drop artışı ve speed okuma
+                long curFrame = 0, curDup = 0, curDrop = 0;
+                long prevFrame = 0, prevDup = 0, prevDrop = 0;
+                string curSpeed = "?";
+                var progSw = Stopwatch.StartNew();
+
+                proc.OutputDataReceived += (_, e) =>
+                {
+                    var line = e.Data;
+                    if (string.IsNullOrWhiteSpace(line)) return;
+
+                    var eq = line.IndexOf('=');
+                    if (eq <= 0) return;
+
+                    var key = line[..eq].Trim();
+                    var val = line[(eq + 1)..].Trim();
+
+                    switch (key)
+                    {
+                        case "frame":
+                            long.TryParse(val, out curFrame);
+                            break;
+                        case "dup_frames":
+                            long.TryParse(val, out curDup);
+                            break;
+                        case "drop_frames":
+                            long.TryParse(val, out curDrop);
+                            break;
+                        case "speed":
+                            curSpeed = val;
+                            break;
+                        case "progress":
+                            if (progSw.Elapsed.TotalSeconds >= 1.0)
+                            {
+                                var dFrame = curFrame - prevFrame;
+                                var dDup = curDup - prevDup;
+                                var dDrop = curDrop - prevDrop;
+                                var yeni = dFrame - dDup;
+                                prevFrame = curFrame;
+                                prevDup = curDup;
+                                prevDrop = curDrop;
+                                progSw.Restart();
+                                DiagLog.Write($"ffmpeg +frame={dFrame} +dup={dDup} +drop={dDrop} yeni={yeni} speed={curSpeed}");
+                            }
+                            break;
+                    }
+                };
 
                 proc.ErrorDataReceived += (_, e) =>
                 {
@@ -191,11 +241,13 @@ public sealed class FFmpegService : IDisposable
                 // Windows Oyun Modu / %99 GPU oyun yükünde ddagrab yakalama döngüsünün aç kalmasını önle
                 try { proc.PriorityClass = ProcessPriorityClass.High; } catch { }
                 EnableHighResTimer();
-                RaiseGpuPriority(Process.GetCurrentProcess(), "MedalLite");
+                RaiseGpuPriority(Process.GetCurrentProcess(), "MedalLite", _config.UseRealtimeGpuPriority);
                 // ffmpeg GPU'yu henüz açmadan çağrı hata veriyor olabilir; 3 sn sonra dene
-                _ = Task.Delay(3000).ContinueWith(_ => RaiseGpuPriority(proc, "ffmpeg"));
+                var useRealtime = _config.UseRealtimeGpuPriority;
+                _ = Task.Delay(3000).ContinueWith(_ => RaiseGpuPriority(proc, "ffmpeg", useRealtime));
                 DiagLog.Write($"KAYIT {args}");
 
+                proc.BeginOutputReadLine();
                 proc.BeginErrorReadLine();
                 AttachToKillOnCloseJob(proc);
                 _recorderProcess = proc;
@@ -228,13 +280,30 @@ public sealed class FFmpegService : IDisposable
     [System.Runtime.InteropServices.DllImport("gdi32.dll")]
     private static extern int D3DKMTSetProcessSchedulingPriorityClass(IntPtr hProcess, int priority);
 
-    // OBS'in kullandığı süreç düzeyinde GPU önceliği (4 = High). Yönetici izni gerekebilir.
-    private static void RaiseGpuPriority(Process p, string name)
+    private static bool IsRunningAsAdmin()
     {
         try
         {
-            var status = D3DKMTSetProcessSchedulingPriorityClass(p.Handle, 4);
-            DiagLog.Write($"GPU onceligi {name}: 0x{status:X8}");
+            using var identity = System.Security.Principal.WindowsIdentity.GetCurrent();
+            var principal = new System.Security.Principal.WindowsPrincipal(identity);
+            return principal.IsInRole(System.Security.Principal.WindowsBuiltInRole.Administrator);
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
+    // OBS'in kullandığı süreç düzeyinde GPU önceliği (4 = High, 5 = Realtime). Realtime için yönetici izni gerekir.
+    private static void RaiseGpuPriority(Process p, string name, bool allowRealtime)
+    {
+        try
+        {
+            var isAdmin = IsRunningAsAdmin();
+            var target = (allowRealtime && isAdmin) ? 5 : 4;
+            var label = target == 5 ? "Realtime" : "High";
+            var status = D3DKMTSetProcessSchedulingPriorityClass(p.Handle, target);
+            DiagLog.Write($"GPU onceligi {name}: hedef={label}({target}) admin={isAdmin} ayar={allowRealtime} durum=0x{status:X8}");
         }
         catch (Exception ex) { DiagLog.Write($"GPU onceligi {name}: {ex.Message}"); }
     }
@@ -287,7 +356,7 @@ public sealed class FFmpegService : IDisposable
         // Hedef klip süresinden biraz daha fazla segment tut (güvenli pay)
         var wrapCount = Math.Max(10, (int)Math.Ceiling((_config.ClipDurationSeconds + 12.0) / segSec));
 
-        sb.Append("-hide_banner -loglevel error ");
+        sb.Append("-hide_banner -loglevel error -progress pipe:1 ");
 
         var wantWgc = !string.Equals(_config.CaptureEngine, "ddagrab", StringComparison.OrdinalIgnoreCase);
         var useWgc = false;
@@ -316,7 +385,7 @@ public sealed class FFmpegService : IDisposable
         else
         {
             // Yedek motor: DXGI Desktop Duplication (ddagrab)
-            sb.Append($"-thread_queue_size 1024 -f lavfi -i \"ddagrab=framerate={fps}:draw_mouse=1\" ");
+            sb.Append($"-thread_queue_size 1024 -f lavfi -i \"ddagrab=framerate={fps}:draw_mouse=1:dup_frames=0\" ");
         }
 
         var wantDesktop = _config.RecordDesktopAudio;
@@ -354,6 +423,7 @@ public sealed class FFmpegService : IDisposable
         {
             "720p" => 720,
             "1080p" => 1080,
+            "1440p" => 1440,
             _ => null
         };
         var sourceHeight = useWgc && wgc != null ? wgc.Height : GetPhysicalPrimaryScreenHeight();

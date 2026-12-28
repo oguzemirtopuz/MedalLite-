@@ -54,6 +54,7 @@
                             <ComboBox x:Name="CmbResolution" Grid.Column="1" Background="#1B1F2A" Foreground="#111318" Padding="6,4">
                                 <ComboBoxItem Content="720p"/>
                                 <ComboBoxItem Content="1080p"/>
+                                <ComboBoxItem Content="1440p"/>
                                 <ComboBoxItem Content="Orijinal"/>
                             </ComboBox>
                         </Grid>
@@ -67,6 +68,7 @@
                             <ComboBox x:Name="CmbFps" Grid.Column="1" Background="#1B1F2A" Foreground="#111318" Padding="6,4">
                                 <ComboBoxItem Content="30"/>
                                 <ComboBoxItem Content="60"/>
+                                <ComboBoxItem Content="120"/>
                             </ComboBox>
                         </Grid>
 
@@ -92,6 +94,8 @@
                         <CheckBox x:Name="ChkAutoStart" Content="Uygulama açılışında arka plan kaydını otomatik başlat"
                                   Foreground="#D1D5DB" Margin="0,10,0,0"/>
                         <CheckBox x:Name="ChkStartWithWindows" Content="PC açıldığında otomatik açıl (Windows Başlangıç)"
+                                  Foreground="#D1D5DB" Margin="0,6,0,0"/>
+                        <CheckBox x:Name="ChkRealtimeGpuPriority" Content="Realtime GPU önceliği kullan (Yönetici gerekir — daha stabil klip)"
                                   Foreground="#D1D5DB" Margin="0,6,0,0"/>
                     </StackPanel>
                 </Border>
