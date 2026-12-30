@@ -1,42 +1,42 @@
 # MedalLite Audio (Android)
 
-Düşük RAM ve pil tüketimli, **yalnızca ses** odaklı dairesel tampon (Ring Buffer) klip kaydedici.  
-Samsung **Bixby / Yan Tuş** ile ekranı açmadan son 15 / 30 / 60 / 120 saniyelik sesi anında kaydeder.
+A lightweight, low-RAM, **audio-only** circular ring-buffer clip recorder for Android.  
+Trigger instant saves of the last 15 / 30 / 60 / 120 seconds of microphone audio using the Samsung **Bixby / Side Key** without opening the app.
 
-## Özellikler
+## Features
 
-- **Dairesel Ses Tamponu (`AudioRingBufferService`):** `AudioRecord` ile sürekli dinler, yalnızca sabit RAM ayırır (48 kHz 16-bit mono, 30 sn ≈ **2.88 MB**).
-- **İki Çıktı Formatı:**
-  - **M4A (AAC-LC):** Küçük dosya boyutu (`MediaCodec` + `MediaMuxer`, hata olursa otomatik WAV'a düşer).
-  - **WAV (PCM):** 0 ms gecikmeyle anında yazma.
-- **Kayıt Konumu:** `Music/MedalLiteAudio/` (`MediaStore`, ek depolama izni gerektirmez).
-- **Bixby / Yan Tuş Tetikleyicisi (`SaveClipActivity`):** Tamamen görünmez (`noHistory`, `excludeFromRecents`), ekranda açılmadan servise `ACTION_SAVE_CLIP` gönderip kısa çift titreşimle onay verir.
-- **Klip Yönetimi (`MainActivity`):** Oynat/Durdur, yeniden adlandır, ★ favori işaretleme ve filtreleme, paylaş, sil.
+- **In-Memory Ring Buffer (`AudioRingBufferService`):** Continuously records via `AudioRecord` into a fixed-size circular buffer (48 kHz 16-bit mono, 30s ≈ **2.88 MB RAM**).
+- **Two Output Formats:**
+  - **M4A (AAC-LC):** Compact files via `MediaCodec` + `MediaMuxer` (automatically falls back to WAV if encoding fails).
+  - **WAV (PCM):** Instant 0 ms write with standard 44-byte RIFF/WAVE header.
+- **Storage Location:** `Music/MedalLiteAudio/` via `MediaStore` (no legacy storage permission required).
+- **Bixby / Side Key Trigger (`SaveClipActivity`):** Transparent, `noHistory`, `excludeFromRecents` activity that dispatches `ACTION_SAVE_CLIP` and confirms with a short double haptic pulse.
+- **Clip Manager (`MainActivity`):** Play/stop, rename, ★ favorite & filter, share, and delete clips.
 
-## Kurulum ve Bixby Tuşu Atama (Samsung)
+## Setup & Samsung Bixby / Side Key Mapping
 
-1. APK dosyasını telefona yükle (`app/build/outputs/apk/debug/app-debug.apk`).
-2. Uygulamayı aç, **Mikrofon** ve (Android 13+) **Bildirim** izinlerini ver, **Başlat**'a bas.
-3. Uygulama içi **Bixby** butonundan **Pil Ayarları → Pil → Kısıtlanmamış** seç ki sistem arka plan servisini kapatmasın.
-4. **Samsung Ayarlar → Modlar ve Rutinler** (veya **Good Lock → RegiStar → Yan Tuş**) aç:
-   - **Tetikleyici:** Yan/Bixby tuşuna basılı tut veya çift bas.
-   - **Eylem:** *Uygulama aç* → **Klip Al** kısayolu (`SaveClipActivity`).
-5. Artık tuşa bastığında uygulama açılmadan son ses klibi kaydedilir ve çift titreşim alırsın.
+1. Install the APK (`app/build/outputs/apk/debug/app-debug.apk`).
+2. Open **MedalLite Audio**, grant **Microphone** and (Android 13+) **Notifications** permissions, then tap **Start**.
+3. Open the in-app **Bixby** guide and set **Battery → Unrestricted** so Android does not kill the background service.
+4. Open **Samsung Settings → Modes and Routines** (or **Good Lock → RegiStar → Side-Key action**):
+   - **Trigger:** Press & hold or double-press the Side / Bixby key.
+   - **Action:** *Open app* → select the **Klip Al** shortcut (`SaveClipActivity`).
+5. Pressing the key saves the buffered audio clip silently in the background with a short double vibration.
 
-### Manuel Intent / Otomasyon (Tasker, MacroDroid vb.)
+### Manual Intent / Automation (Tasker, MacroDroid, etc.)
 
 ```text
 Action:    com.oguzemirtopuz.medalliteaudio.ACTION_SAVE_CLIP
 Component: com.oguzemirtopuz.medalliteaudio/.SaveClipActivity
 ```
 
-## Yerel Derleme & Test
+## Build & Unit Tests
 
-Gereksinimler: **JDK 17**, **Android SDK Platform 34** (`build-tools;34.0.0`).
+Requirements: **JDK 17**, **Android SDK Platform 34** (`build-tools;34.0.0`).
 
 ```powershell
 cd android\MedalLiteAudio
-.\gradlew.bat testDebugUnitTest assembleDebug
+.\gradlew.bat testDebugUnitTest lintDebug assembleDebug
 ```
 
-Çıktı APK: `app\build\outputs\apk\debug\app-debug.apk`
+Debug APK output: `app\build\outputs\apk\debug\app-debug.apk`
