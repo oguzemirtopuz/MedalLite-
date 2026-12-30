@@ -46,7 +46,13 @@ public partial class MainWindow : Window
         _lanSync = new LanSyncServer(_config);
         _lanSync.StatusMessage += msg => Dispatcher.Invoke(() => SetFooterStatus(msg));
         _lanSync.AudioClipReceived += fileName => Dispatcher.Invoke(() =>
-            _trayIcon?.ShowBalloonTip(2000, "MedalLite", $"Telefondan ses klibi alındı: {fileName}", ToolTipIcon.Info));
+        {
+            _trayIcon?.ShowBalloonTip(2000, "MedalLite", $"Telefondan ses klibi alındı: {fileName}", ToolTipIcon.Info);
+            if (IsVisible && WindowState != WindowState.Minimized)
+                ReloadClips();
+            else
+                _clipsDirty = true;
+        });
 
         _ffmpeg.RecordingStateChanged += isRec => Dispatcher.Invoke(() => UpdateRecordingUi(isRec));
         _ffmpeg.StatusMessage += msg => Dispatcher.Invoke(() => SetFooterStatus(msg));
@@ -311,9 +317,20 @@ public partial class MainWindow : Window
                     var ext = Path.GetExtension(f).ToLowerInvariant();
                     return ext is ".mp4" or ".mkv" or ".mov" or ".webm" or ".png" or ".jpg" or ".jpeg";
                 })
-                .OrderByDescending(File.GetCreationTimeUtc);
+                .ToList();
 
-            foreach (var file in files)
+            var audioSub = string.IsNullOrWhiteSpace(_config.AudioSyncSubfolder) ? "TelefonSes" : _config.AudioSyncSubfolder;
+            var audioDir = Path.Combine(_config.OutputDirectory, audioSub);
+            if (Directory.Exists(audioDir))
+            {
+                files.AddRange(Directory.GetFiles(audioDir).Where(f =>
+                {
+                    var ext = Path.GetExtension(f).ToLowerInvariant();
+                    return ext is ".m4a" or ".wav";
+                }));
+            }
+
+            foreach (var file in files.OrderByDescending(File.GetCreationTimeUtc))
             {
                 var fn = Path.GetFileName(file);
                 var item = ClipItem.FromFile(file, _metadata.Get(fn), _ffmpeg.ThumbsDir);
@@ -336,7 +353,8 @@ public partial class MainWindow : Window
             {
                 if (FilterFav.IsChecked == true && !item.IsFavorite) continue;
                 if (FilterClips.IsChecked == true && !item.IsVideo) continue;
-                if (FilterShots.IsChecked == true && item.IsVideo) continue;
+                if (FilterShots.IsChecked == true && !item.IsImage) continue;
+                if (FilterAudio.IsChecked == true && !item.IsAudio) continue;
 
                 if (!string.IsNullOrEmpty(query) &&
                     !item.DisplayName.Contains(query, StringComparison.OrdinalIgnoreCase) &&
@@ -382,6 +400,7 @@ public partial class MainWindow : Window
         if (ClipListBox.SelectedItem is not ClipItem item || !File.Exists(item.FullPath))
         {
             EmptyPlaceholder.Visibility = Visibility.Visible;
+            AudioPlaceholder.Visibility = Visibility.Collapsed;
             Player.Visibility = Visibility.Collapsed;
             ImageViewer.Visibility = Visibility.Collapsed;
             PlaybackBar.Visibility = Visibility.Collapsed;
@@ -395,10 +414,13 @@ public partial class MainWindow : Window
         SelectedMeta.Text = $"{item.FormattedDate}  •  {item.FormattedSize}  •  {item.FileName}";
         BtnFavorite.Content = item.IsFavorite ? "★ Favorilerde" : "☆ Favori";
 
-        if (item.IsVideo)
+        if (item.IsVideo || item.IsAudio)
         {
             ImageViewer.Visibility = Visibility.Collapsed;
             Player.Visibility = Visibility.Visible;
+            AudioPlaceholder.Visibility = item.IsAudio ? Visibility.Visible : Visibility.Collapsed;
+            if (item.IsAudio)
+                TxtAudioTitle.Text = item.DisplayName;
             PlaybackBar.Visibility = Visibility.Visible;
 
             Player.Source = new Uri(item.FullPath);
@@ -421,6 +443,7 @@ public partial class MainWindow : Window
         }
         else
         {
+            AudioPlaceholder.Visibility = Visibility.Collapsed;
             Player.Visibility = Visibility.Collapsed;
             PlaybackBar.Visibility = Visibility.Collapsed;
             ImageViewer.Visibility = Visibility.Visible;

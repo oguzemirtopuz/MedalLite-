@@ -9,10 +9,14 @@ import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
 import android.view.View
+import android.graphics.BitmapFactory
 import android.widget.CheckBox
 import android.widget.EditText
+import android.widget.ImageView
 import android.widget.TextView
 import android.widget.Toast
+import java.net.HttpURLConnection
+import java.net.URL
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
@@ -332,12 +336,57 @@ class MainActivity : AppCompatActivity() {
 
     private fun openPcClip(item: PcClipItem) {
         if (!LanSyncPrefs.isConfigured(this)) return
-        val url = LanSyncClient.buildClipStreamUrl(
-            LanSyncPrefs.getHost(this),
-            LanSyncPrefs.getPort(this),
-            LanSyncPrefs.getPin(this),
-            item.name
-        )
+        val host = LanSyncPrefs.getHost(this)
+        val port = LanSyncPrefs.getPort(this)
+        val pin = LanSyncPrefs.getPin(this)
+        val url = LanSyncClient.buildClipStreamUrl(host, port, pin, item.name)
+
+        // PNG / JPG görselleri Galeri HTTP akışını desteklemediği için uygulama içinde göster
+        if (!item.isVideo) {
+            Toast.makeText(this, "Görsel yükleniyor…", Toast.LENGTH_SHORT).show()
+            lifecycleScope.launch {
+                val res = withContext(Dispatchers.IO) {
+                    runCatching {
+                        val conn = (URL(url).openConnection() as HttpURLConnection).apply {
+                            connectTimeout = 5000
+                            readTimeout = 15000
+                            setRequestProperty("X-Medal-Pin", pin)
+                        }
+                        try {
+                            if (conn.responseCode !in 200..299) {
+                                throw IllegalStateException("HTTP ${conn.responseCode}")
+                            }
+                            val bytes = conn.inputStream.use { it.readBytes() }
+                            BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
+                                ?: throw IllegalStateException("Görsel açılamadı.")
+                        } finally {
+                            conn.disconnect()
+                        }
+                    }
+                }
+                res.onSuccess { bmp ->
+                    val imgView = ImageView(this@MainActivity).apply {
+                        setImageBitmap(bmp)
+                        adjustViewBounds = true
+                        scaleType = ImageView.ScaleType.FIT_CENTER
+                        setPadding(16, 16, 16, 16)
+                    }
+                    AlertDialog.Builder(this@MainActivity)
+                        .setTitle(item.name.substringBeforeLast('.'))
+                        .setView(imgView)
+                        .setPositiveButton(R.string.action_close, null)
+                        .show()
+                }.onFailure { err ->
+                    Toast.makeText(
+                        this@MainActivity,
+                        "Görsel yüklenemedi: ${err.message}",
+                        Toast.LENGTH_LONG
+                    ).show()
+                }
+            }
+            return
+        }
+
         try {
             val intent = Intent(Intent.ACTION_VIEW).apply {
                 setDataAndType(Uri.parse(url), item.mimeType)

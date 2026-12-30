@@ -72,6 +72,7 @@
                         <RadioButton x:Name="FilterFav" Content="★ Favoriler" GroupName="Filters" Style="{StaticResource FilterButton}" Checked="Filter_Changed"/>
                         <RadioButton x:Name="FilterClips" Content="Klipler" GroupName="Filters" Style="{StaticResource FilterButton}" Checked="Filter_Changed"/>
                         <RadioButton x:Name="FilterShots" Content="SS" GroupName="Filters" Style="{StaticResource FilterButton}" Checked="Filter_Changed"/>
+                        <RadioButton x:Name="FilterAudio" Content="Ses" GroupName="Filters" Style="{StaticResource FilterButton}" Checked="Filter_Changed"/>
                     </WrapPanel>
 
                     <!-- Arama Kutusu -->
@@ -169,6 +170,15 @@
                                    Text="Sol listeden bir klip veya ekran görüntüsü seçin."
                                    Foreground="#6B7280" FontSize="14"
                                    HorizontalAlignment="Center" VerticalAlignment="Center"/>
+
+                        <StackPanel x:Name="AudioPlaceholder" Visibility="Collapsed"
+                                    HorizontalAlignment="Center" VerticalAlignment="Center">
+                            <TextBlock Text="🎙" FontSize="54" HorizontalAlignment="Center" Margin="0,0,0,10"/>
+                            <TextBlock x:Name="TxtAudioTitle" Text="Ses Klibi" FontSize="16" FontWeight="SemiBold"
+                                       Foreground="#F59E0B" HorizontalAlignment="Center"/>
+                            <TextBlock Text="Telefondan aktarılan ses kaydı" FontSize="12"
+                                       Foreground="#9CA3AF" HorizontalAlignment="Center" Margin="0,4,0,0"/>
+                        </StackPanel>
 
                         <MediaElement x:Name="Player" LoadedBehavior="Manual" UnloadedBehavior="Stop"
                                       Stretch="Uniform" Visibility="Collapsed"
