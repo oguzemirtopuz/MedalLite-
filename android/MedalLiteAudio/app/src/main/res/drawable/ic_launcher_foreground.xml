@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Adaptive icon güvenli alan (18..90) içinde altın mikrofon ve kayıt noktası -->
+    <path
+        android:fillColor="#F59E0B"
+        android:pathData="M54,60c4.97,0 9,-4.03 9,-9V33c0,-4.97 -4.03,-9 -9,-9s-9,4.03 -9,9v18c0,4.97 4.03,9 9,9zM69,51c0,8.28 -6.72,15 -15,15s-15,-6.72 -15,-15h-6c0,10.59 7.83,19.29 18,20.76V81h6v-9.24c10.17,-1.47 18,-10.17 18,-20.76h-6z" />
+    <path
+        android:fillColor="#EF4444"
+        android:pathData="M73,30a5.5,5.5 0 1,0 11,0a5.5,5.5 0 1,0 -11,0" />
+</vector>

@@ -1,0 +1,54 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">MedalLite Audio</string>
+    <string name="shortcut_save_clip">Klip Al</string>
+    <string name="shortcut_save_clip_long">Son ses klibini kaydet</string>
+
+    <string name="status_listening">Dinleniyor</string>
+    <string name="status_stopped">Durduruldu</string>
+    <string name="buffer_status_fmt">Tampon: %1$d / %2$d sn  •  %3$s  •  %4$s</string>
+    <string name="buffer_stopped_hint">Başlat tuşuna basınca mikrofon dairesel tamponda tutulur.</string>
+
+    <string name="action_start">Başlat</string>
+    <string name="action_stop">Durdur</string>
+    <string name="action_save_clip">Klip Al</string>
+    <string name="action_bixby_guide">Bixby</string>
+    <string name="action_share">Paylaş</string>
+    <string name="action_rename">Adlandır</string>
+    <string name="action_delete">Sil</string>
+    <string name="action_save">Kaydet</string>
+    <string name="action_cancel">İptal</string>
+    <string name="action_close">Kapat</string>
+    <string name="action_open_battery">Pil Ayarları</string>
+
+    <string name="label_duration">Klip Süresi</string>
+    <string name="label_quality">Ses Kalitesi</string>
+    <string name="label_format">Dosya Formatı</string>
+    <string name="label_clips">Kayıtlı Klipler</string>
+    <string name="filter_all">Tümü</string>
+    <string name="filter_favorites">★ Favoriler</string>
+
+    <string name="empty_clips">Henüz ses klibi yok.\nBaşlatıp \"Klip Al\" veya Bixby tuşuna bas.</string>
+    <string name="empty_favorites">Favorilere eklenmiş klip yok.</string>
+
+    <string name="notif_channel_name">Arka Plan Ses Dinleme</string>
+    <string name="notif_channel_desc">MedalLite Audio dairesel ses tamponu bildirimi</string>
+    <string name="notif_listening_text">Dinleniyor • Son %1$d sn • %2$s</string>
+
+    <string name="msg_service_not_running">Önce MedalLite Audio uygulamasını açıp Başlat\'a bas.</string>
+    <string name="msg_mic_permission_required">Kayıt için mikrofon izni gerekli.</string>
+    <string name="msg_audio_init_failed">Mikrofon başlatılamadı.</string>
+    <string name="msg_buffer_empty">Tamponda henüz yeterli ses yok.</string>
+    <string name="msg_already_saving">Klip zaten kaydediliyor…</string>
+    <string name="msg_clip_saved">Ses klibi kaydedildi (%1$s)</string>
+    <string name="msg_clip_save_error">Kayıt hatası: %1$s</string>
+    <string name="msg_play_error">Ses klibi oynatılamadı.</string>
+    <string name="msg_delete_error">Dosya silinemedi.</string>
+
+    <string name="dialog_rename_title">Klibi Yeniden Adlandır</string>
+    <string name="dialog_delete_title">Silme Onayı</string>
+    <string name="dialog_delete_msg">\"%1$s\" kalıcı olarak silinsin mi?</string>
+
+    <string name="bixby_guide_title">Bixby Tuşu &amp; Pil Kurulumu</string>
+    <string name="bixby_guide_body">1. Pil Ayarları → Pil → \"Kısıtlanmamış\" seç ki sistem arka planda kapatmasın.\n\n2. Samsung Ayarlar → Modlar ve Rutinler (veya Good Lock → RegiStar → Yan Tuş) aç.\n\n3. Tetikleyici: Yan/Bixby tuşuna basılı tut veya çift bas.\n\n4. Eylem: Uygulama aç → \"Klip Al\" (SaveClipActivity) veya kısayolu seç.\n\n5. Tuşa bastığında uygulama ekranda açılmaz; sadece kısa çift titreşimle son ses klibini Music/MedalLiteAudio/ klasörüne kaydeder.</string>
+</resources>
