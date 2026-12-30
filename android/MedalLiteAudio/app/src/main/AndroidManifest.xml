@@ -44,6 +44,11 @@
                 <action android:name="com.oguzemirtopuz.medalliteaudio.ACTION_SAVE_CLIP" />
                 <category android:name="android.intent.category.DEFAULT" />
             </intent-filter>
+            <!-- Samsung Bixby tuşu / Yan tuş "Uygulama aç" listesinde "Klip Al" olarak görünmesi için -->
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
         </activity>
 
         <!-- Sürekli dairesel ses tamponu (Ring Buffer) ön plan servisi -->
