@@ -14,6 +14,7 @@ class ClipsAdapter(
     private val onPlayToggle: (AudioClipItem) -> Unit,
     private val onFavoriteToggle: (AudioClipItem) -> Unit,
     private val onRename: (AudioClipItem) -> Unit,
+    private val onUploadPc: (AudioClipItem) -> Unit,
     private val onShare: (AudioClipItem) -> Unit,
     private val onDelete: (AudioClipItem) -> Unit
 ) : RecyclerView.Adapter<ClipsAdapter.ClipViewHolder>() {
@@ -73,6 +74,7 @@ class ClipsAdapter(
             binding.btnPlay.setOnClickListener { onPlayToggle(item) }
             binding.btnFavorite.setOnClickListener { onFavoriteToggle(item) }
             binding.btnRename.setOnClickListener { onRename(item) }
+            binding.btnUploadPc.setOnClickListener { onUploadPc(item) }
             binding.btnShare.setOnClickListener { onShare(item) }
             binding.btnDelete.setOnClickListener { onDelete(item) }
         }

@@ -9,7 +9,9 @@ import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
 import android.view.View
+import android.widget.CheckBox
 import android.widget.EditText
+import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AlertDialog
@@ -27,6 +29,9 @@ import com.oguzemirtopuz.medalliteaudio.audio.OutputFormat
 import com.oguzemirtopuz.medalliteaudio.audio.SUPPORTED_DURATIONS
 import com.oguzemirtopuz.medalliteaudio.audio.ServiceState
 import com.oguzemirtopuz.medalliteaudio.databinding.ActivityMainBinding
+import com.oguzemirtopuz.medalliteaudio.sync.LanSyncClient
+import com.oguzemirtopuz.medalliteaudio.sync.LanSyncPrefs
+import com.oguzemirtopuz.medalliteaudio.sync.PcClipItem
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -35,9 +40,17 @@ class MainActivity : AppCompatActivity() {
 
     private lateinit var binding: ActivityMainBinding
     private lateinit var adapter: ClipsAdapter
+    private lateinit var pcAdapter: PcClipsAdapter
 
     private var allClips: List<AudioClipItem> = emptyList()
-    private var showFavoritesOnly = false
+    private var pcClips: List<PcClipItem> = emptyList()
+    private var activeTab: Int = TAB_ALL // 0: Tümü, 1: Favoriler, 2: PC
+
+    companion object {
+        private const val TAB_ALL = 0
+        private const val TAB_FAV = 1
+        private const val TAB_PC = 2
+    }
 
     private var mediaPlayer: MediaPlayer? = null
     private var playingUri: Uri? = null
@@ -85,9 +98,11 @@ class MainActivity : AppCompatActivity() {
             onPlayToggle = ::togglePlayback,
             onFavoriteToggle = ::toggleFavorite,
             onRename = ::showRenameDialog,
+            onUploadPc = ::uploadClipToPc,
             onShare = ::shareClip,
             onDelete = ::confirmDelete
         )
+        pcAdapter = PcClipsAdapter(onOpen = ::openPcClip)
         binding.recyclerClips.layoutManager = LinearLayoutManager(this)
         binding.recyclerClips.adapter = adapter
     }
@@ -162,17 +177,23 @@ class MainActivity : AppCompatActivity() {
             binding.chipGroupFormat.addView(chip)
         }
 
-        // Filtreler (Tümü / Favoriler)
+        // Filtreler (Tümü / Favoriler / PC)
         binding.chipFilterAll.setOnClickListener {
-            showFavoritesOnly = false
+            activeTab = TAB_ALL
             applyFilter()
         }
         binding.chipFilterFav.setOnClickListener {
-            showFavoritesOnly = true
+            activeTab = TAB_FAV
             applyFilter()
         }
+        binding.chipFilterPc.setOnClickListener {
+            activeTab = TAB_PC
+            stopPlayback()
+            loadPcClips()
+        }
 
-        // Bixby / Pil rehberi
+        // PC Yerel Ağ Senkron ayarları & Bixby / Pil rehberi
+        binding.btnPcSync.setOnClickListener { showPcSyncDialog() }
         binding.btnBixbyGuide.setOnClickListener { showBixbyGuideDialog() }
     }
 
@@ -181,7 +202,9 @@ class MainActivity : AppCompatActivity() {
             AudioRingBufferService.state.collect { renderServiceState(it) }
         }
         lifecycleScope.launch {
-            AudioRingBufferService.clipSavedEvent.collect { loadClips() }
+            AudioRingBufferService.clipSavedEvent.collect {
+                loadClips(autoUploadNewest = LanSyncPrefs.isAutoUpload(this@MainActivity))
+            }
         }
     }
 
@@ -240,25 +263,166 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    private fun loadClips() {
+    private fun loadClips(autoUploadNewest: Boolean = false) {
         lifecycleScope.launch {
             val loaded = withContext(Dispatchers.IO) {
                 ClipStorage.listClips(this@MainActivity)
             }
             allClips = loaded
             applyFilter()
+            if (autoUploadNewest && loaded.isNotEmpty() && LanSyncPrefs.isConfigured(this@MainActivity)) {
+                uploadClipToPc(loaded.first(), silentIfUnreachable = true)
+            }
         }
     }
 
     private fun applyFilter() {
-        val filtered = if (showFavoritesOnly) allClips.filter { it.isFavorite } else allClips
+        if (activeTab == TAB_PC) {
+            binding.recyclerClips.adapter = pcAdapter
+            pcAdapter.submitList(pcClips)
+            binding.txtEmpty.visibility = if (pcClips.isEmpty()) View.VISIBLE else View.GONE
+            binding.txtEmpty.text = if (!LanSyncPrefs.isConfigured(this)) {
+                getString(R.string.empty_pc_not_configured)
+            } else {
+                getString(R.string.empty_pc_clips)
+            }
+            return
+        }
+
+        binding.recyclerClips.adapter = adapter
+        val filtered = if (activeTab == TAB_FAV) allClips.filter { it.isFavorite } else allClips
         adapter.submitList(filtered, playingUri?.toString())
         binding.txtEmpty.visibility = if (filtered.isEmpty()) View.VISIBLE else View.GONE
-        binding.txtEmpty.text = if (showFavoritesOnly) {
+        binding.txtEmpty.text = if (activeTab == TAB_FAV) {
             getString(R.string.empty_favorites)
         } else {
             getString(R.string.empty_clips)
         }
+    }
+
+    private fun loadPcClips() {
+        if (!LanSyncPrefs.isConfigured(this)) {
+            pcClips = emptyList()
+            applyFilter()
+            return
+        }
+        binding.recyclerClips.adapter = pcAdapter
+        binding.txtEmpty.visibility = View.VISIBLE
+        binding.txtEmpty.text = getString(R.string.msg_pc_loading)
+
+        val host = LanSyncPrefs.getHost(this)
+        val port = LanSyncPrefs.getPort(this)
+        val pin = LanSyncPrefs.getPin(this)
+
+        lifecycleScope.launch {
+            val res = withContext(Dispatchers.IO) {
+                LanSyncClient.listPcClips(host, port, pin)
+            }
+            res.onSuccess { list ->
+                pcClips = list
+                applyFilter()
+            }.onFailure { err ->
+                pcClips = emptyList()
+                applyFilter()
+                binding.txtEmpty.visibility = View.VISIBLE
+                binding.txtEmpty.text = "PC'ye bağlanılamadı: ${err.message}"
+            }
+        }
+    }
+
+    private fun openPcClip(item: PcClipItem) {
+        if (!LanSyncPrefs.isConfigured(this)) return
+        val url = LanSyncClient.buildClipStreamUrl(
+            LanSyncPrefs.getHost(this),
+            LanSyncPrefs.getPort(this),
+            LanSyncPrefs.getPin(this),
+            item.name
+        )
+        try {
+            val intent = Intent(Intent.ACTION_VIEW).apply {
+                setDataAndType(Uri.parse(url), item.mimeType)
+            }
+            startActivity(intent)
+        } catch (_: Exception) {
+            Toast.makeText(this, "Klip oynatıcı açılamadı.", Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    private fun uploadClipToPc(item: AudioClipItem, silentIfUnreachable: Boolean = false) {
+        if (!LanSyncPrefs.isConfigured(this)) {
+            if (!silentIfUnreachable) showPcSyncDialog()
+            return
+        }
+        val host = LanSyncPrefs.getHost(this)
+        val port = LanSyncPrefs.getPort(this)
+        val pin = LanSyncPrefs.getPin(this)
+        lifecycleScope.launch {
+            val res = withContext(Dispatchers.IO) {
+                LanSyncClient.uploadAudioClip(this@MainActivity, host, port, pin, item.uri, item.fileName)
+            }
+            res.onSuccess { savedName ->
+                Toast.makeText(
+                    this@MainActivity,
+                    getString(R.string.msg_pc_upload_ok, savedName),
+                    Toast.LENGTH_SHORT
+                ).show()
+            }.onFailure { err ->
+                if (!silentIfUnreachable) {
+                    Toast.makeText(
+                        this@MainActivity,
+                        getString(R.string.msg_pc_upload_err, err.message ?: "Bilinmeyen hata"),
+                        Toast.LENGTH_LONG
+                    ).show()
+                }
+            }
+        }
+    }
+
+    private fun showPcSyncDialog() {
+        val view = layoutInflater.inflate(R.layout.dialog_pc_sync, null)
+        val edtHost = view.findViewById<EditText>(R.id.edtPcHost)
+        val edtPort = view.findViewById<EditText>(R.id.edtPcPort)
+        val edtPin = view.findViewById<EditText>(R.id.edtPcPin)
+        val chkAuto = view.findViewById<CheckBox>(R.id.chkAutoUpload)
+        val txtStatus = view.findViewById<TextView>(R.id.txtPcTestStatus)
+
+        edtHost.setText(LanSyncPrefs.getHost(this))
+        edtPort.setText(LanSyncPrefs.getPort(this).toString())
+        edtPin.setText(LanSyncPrefs.getPin(this))
+        chkAuto.isChecked = LanSyncPrefs.isAutoUpload(this)
+
+        val dialog = AlertDialog.Builder(this)
+            .setTitle(R.string.dialog_pc_title)
+            .setView(view)
+            .setPositiveButton(R.string.action_save) { _, _ ->
+                val host = edtHost.text.toString().trim()
+                val port = edtPort.text.toString().toIntOrNull() ?: 8765
+                val pin = edtPin.text.toString().trim()
+                LanSyncPrefs.save(this, host, port, pin, chkAuto.isChecked)
+                if (activeTab == TAB_PC) loadPcClips()
+            }
+            .setNeutralButton("Test Et", null)
+            .setNegativeButton(R.string.action_cancel, null)
+            .create()
+
+        dialog.setOnShowListener {
+            dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener {
+                val host = edtHost.text.toString().trim()
+                val port = edtPort.text.toString().toIntOrNull() ?: 8765
+                val pin = edtPin.text.toString().trim()
+                if (host.isEmpty() || pin.isEmpty()) {
+                    txtStatus.text = "IP ve PIN girin."
+                    return@setOnClickListener
+                }
+                txtStatus.text = "Bağlantı test ediliyor…"
+                lifecycleScope.launch {
+                    val res = withContext(Dispatchers.IO) { LanSyncClient.ping(host, port, pin) }
+                    res.onSuccess { msg -> txtStatus.text = msg }
+                        .onFailure { err -> txtStatus.text = "Hata: ${err.message}" }
+                }
+            }
+        }
+        dialog.show()
     }
 
     private fun togglePlayback(item: AudioClipItem) {

@@ -13,6 +13,8 @@
     <string name="action_stop">Durdur</string>
     <string name="action_save_clip">Klip Al</string>
     <string name="action_bixby_guide">Bixby</string>
+    <string name="action_pc_sync">PC</string>
+    <string name="action_upload_pc">PC\'ye</string>
     <string name="action_share">Paylaş</string>
     <string name="action_rename">Adlandır</string>
     <string name="action_delete">Sil</string>
@@ -27,9 +29,16 @@
     <string name="label_clips">Kayıtlı Klipler</string>
     <string name="filter_all">Tümü</string>
     <string name="filter_favorites">★ Favoriler</string>
+    <string name="filter_pc">PC</string>
 
     <string name="empty_clips">Henüz ses klibi yok.\nBaşlatıp \"Klip Al\" veya Bixby tuşuna bas.</string>
     <string name="empty_favorites">Favorilere eklenmiş klip yok.</string>
+    <string name="empty_pc_not_configured">Önce sağ üstteki \"PC\" butonundan IP ve PIN bilgisini gir.</string>
+    <string name="empty_pc_clips">PC klasöründe klip bulunamadı.</string>
+    <string name="msg_pc_loading">PC klipleri alınıyor…</string>
+    <string name="msg_pc_upload_ok">PC\'ye gönderildi: %1$s</string>
+    <string name="msg_pc_upload_err">PC gönderim hatası: %1$s</string>
+    <string name="dialog_pc_title">PC Yerel Ağ Bağlantısı</string>
 
     <string name="notif_channel_name">Arka Plan Ses Dinleme</string>
     <string name="notif_channel_desc">MedalLite Audio dairesel ses tamponu bildirimi</string>

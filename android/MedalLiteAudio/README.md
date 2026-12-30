@@ -12,6 +12,7 @@ Trigger instant saves of the last 15 / 30 / 60 / 120 seconds of microphone audio
 - **Storage Location:** `Music/MedalLiteAudio/` via `MediaStore` (no legacy storage permission required).
 - **Bixby / Side Key Trigger (`SaveClipActivity`):** Transparent, `noHistory`, `excludeFromRecents` activity that dispatches `ACTION_SAVE_CLIP` and confirms with a short double haptic pulse.
 - **Clip Manager (`MainActivity`):** Play/stop, rename, ★ favorite & filter, share, and delete clips.
+- **PC LAN Sync (No Extra Apps):** Connects directly to Windows `MedalLite` over local Ethernet/Wi-Fi (`http://<pc-ip>:8765`, PIN-protected) to stream PC clips and upload phone audio clips to `TelefonSes/`.
 
 ## Setup & Samsung Bixby / Side Key Mapping
 
