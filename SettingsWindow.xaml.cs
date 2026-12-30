@@ -74,6 +74,15 @@ public partial class SettingsWindow : Window
         ChkDesktopAudio.IsChecked = _config.RecordDesktopAudio;
         ChkMicAudio.IsChecked = _config.RecordMicrophone;
 
+        _config.EnsureLanSyncPin();
+        ChkLanSync.IsChecked = _config.EnableLanSync;
+        TxtLanPort.Text = _config.LanSyncPort.ToString();
+        TxtLanPin.Text = _config.LanSyncPin;
+        var ips = LanSyncServer.GetLocalIPv4Addresses();
+        TxtLanAddress.Text = ips.Count > 0
+            ? $"PC Adresi: {string.Join("  |  ", ips.Select(ip => $"{ip}:{_config.LanSyncPort}"))}"
+            : "PC Adresi: Yerel ağ IP'si bulunamadı";
+
         // Masaüstü sesi: sürücüsüz WASAPI Loopback (her Windows PC'de otomatik çalışır)
         CmbDesktopAudio.Items.Add(AppConfig.AutoWasapiDevice);
         CmbDesktopAudio.SelectedItem = AppConfig.AutoWasapiDevice;
@@ -187,9 +196,24 @@ public partial class SettingsWindow : Window
         _config.RecordMicrophone = ChkMicAudio.IsChecked == true;
         _config.MicrophoneDevice = CmbMicAudio.SelectedItem?.ToString() ?? _config.MicrophoneDevice;
 
+        if (!int.TryParse(TxtLanPort.Text, out var lanPort) || lanPort < 1024 || lanPort > 65535)
+        {
+            System.Windows.MessageBox.Show("Yerel ağ portu 1024 ile 65535 arasında olmalıdır.", "Geçersiz Değer", MessageBoxButton.OK, MessageBoxImage.Warning);
+            return;
+        }
+        _config.EnableLanSync = ChkLanSync.IsChecked == true;
+        _config.LanSyncPort = lanPort;
+        _config.LanSyncPin = TxtLanPin.Text.Trim();
+        _config.EnsureLanSyncPin();
+
         _config.Save();
         DialogResult = true;
         Close();
+    }
+
+    private void BtnRegenPin_Click(object sender, RoutedEventArgs e)
+    {
+        TxtLanPin.Text = Random.Shared.Next(100000, 999999).ToString();
     }
 
     private void BtnCancel_Click(object sender, RoutedEventArgs e)

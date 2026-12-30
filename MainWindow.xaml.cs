@@ -19,6 +19,7 @@ public partial class MainWindow : Window
     private AppConfig _config;
     private MetadataStore _metadata;
     private readonly FFmpegService _ffmpeg;
+    private readonly LanSyncServer _lanSync;
     private GlobalHotkeyService? _hotkeys;
     private NotifyIcon? _trayIcon;
     private readonly DispatcherTimer _seekTimer;
@@ -42,6 +43,10 @@ public partial class MainWindow : Window
         _config.ResolveFfmpegPath();
         _metadata = new MetadataStore(_config.OutputDirectory);
         _ffmpeg = new FFmpegService(_config);
+        _lanSync = new LanSyncServer(_config);
+        _lanSync.StatusMessage += msg => Dispatcher.Invoke(() => SetFooterStatus(msg));
+        _lanSync.AudioClipReceived += fileName => Dispatcher.Invoke(() =>
+            _trayIcon?.ShowBalloonTip(2000, "MedalLite", $"Telefondan ses klibi alındı: {fileName}", ToolTipIcon.Info));
 
         _ffmpeg.RecordingStateChanged += isRec => Dispatcher.Invoke(() => UpdateRecordingUi(isRec));
         _ffmpeg.StatusMessage += msg => Dispatcher.Invoke(() => SetFooterStatus(msg));
@@ -99,6 +104,9 @@ public partial class MainWindow : Window
             _ffmpeg.StartRecording();
         else
             UpdateRecordingUi(false);
+
+        if (_config.EnableLanSync)
+            _lanSync.Start();
     }
 
     private void MainWindow_Closing(object? sender, System.ComponentModel.CancelEventArgs e)
@@ -122,6 +130,7 @@ public partial class MainWindow : Window
         _seekTimer.Stop();
         StopPlayer();
         _hotkeys?.Dispose();
+        _lanSync.Dispose();
         _ffmpeg.Dispose();
         if (_trayIcon != null)
         {
@@ -675,6 +684,11 @@ public partial class MainWindow : Window
             Directory.CreateDirectory(_config.OutputDirectory);
             _metadata = new MetadataStore(_config.OutputDirectory);
             _ffmpeg.UpdateConfig(_config);
+            _lanSync.UpdateConfig(_config);
+            if (_config.EnableLanSync)
+                _lanSync.Start();
+            else
+                _lanSync.Stop();
             RegisterHotkeys();
             RefreshHotkeyFooter();
             ReloadClips();

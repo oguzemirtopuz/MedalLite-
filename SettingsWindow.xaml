@@ -138,6 +138,31 @@
                     </StackPanel>
                 </Border>
 
+                <!-- Yerel Ağ Senkronu (Telefon) -->
+                <Border Background="#151820" BorderBrush="#2A3040" BorderThickness="1" CornerRadius="8" Padding="14" Margin="0,0,0,12">
+                    <StackPanel>
+                        <TextBlock Text="Yerel Ağ Senkronu (Telefon)" FontSize="14" FontWeight="SemiBold" Foreground="#F59E0B" Margin="0,0,0,8"/>
+                        <CheckBox x:Name="ChkLanSync" Content="Yerel ağ senkronunu aç (Ekstra uygulama gerekmez)" Foreground="#D1D5DB" Margin="0,0,0,8"/>
+
+                        <Grid Margin="0,0,0,8">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="90"/>
+                                <ColumnDefinition Width="Auto"/>
+                                <ColumnDefinition Width="100"/>
+                                <ColumnDefinition Width="Auto"/>
+                            </Grid.ColumnDefinitions>
+                            <TextBlock Text="Port:" VerticalAlignment="Center" Foreground="#D1D5DB"/>
+                            <TextBox x:Name="TxtLanPort" Grid.Column="1" Background="#1B1F2A" Foreground="#F3F4F6" BorderBrush="#2F364A" Padding="6,4" Margin="0,0,10,0"/>
+                            <TextBlock Text="PIN:" Grid.Column="2" VerticalAlignment="Center" Foreground="#D1D5DB" Margin="0,0,6,0"/>
+                            <TextBox x:Name="TxtLanPin" Grid.Column="3" Background="#1B1F2A" Foreground="#F3F4F6" BorderBrush="#2F364A" Padding="6,4" Margin="0,0,6,0" IsReadOnly="True"/>
+                            <Button Grid.Column="4" Content="Yenile" Style="{StaticResource DarkButton}" Padding="8,4" Click="BtnRegenPin_Click"/>
+                        </Grid>
+
+                        <TextBlock x:Name="TxtLanAddress" Text="PC Adresi: -" FontSize="12" Foreground="#9CA3AF" TextWrapping="Wrap"/>
+                    </StackPanel>
+                </Border>
+
                 <!-- Güncellemeler -->
                 <Border Background="#151820" BorderBrush="#2A3040" BorderThickness="1" CornerRadius="8" Padding="14" Margin="0,0,0,4">
                     <Grid>
