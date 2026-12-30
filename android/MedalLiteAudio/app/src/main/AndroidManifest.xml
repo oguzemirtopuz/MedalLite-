@@ -1,0 +1,65 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <!-- Ses kaydı ve arka plan mikrofon servisi izinleri -->
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <uses-permission android:name="android.permission.VIBRATE" />
+    <uses-permission android:name="android.permission.INTERNET" />
+
+    <application
+        android:allowBackup="true"
+        android:icon="@mipmap/ic_launcher"
+        android:roundIcon="@mipmap/ic_launcher"
+        android:label="@string/app_name"
+        android:supportsRtl="true"
+        android:usesCleartextTraffic="true"
+        android:theme="@style/Theme.MedalLiteAudio">
+
+        <!-- Ana arayüz -->
+        <activity
+            android:name=".MainActivity"
+            android:exported="true"
+            android:launchMode="singleTop">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+            <meta-data
+                android:name="android.app.shortcuts"
+                android:resource="@xml/shortcuts" />
+        </activity>
+
+        <!-- Bixby / Good Lock RegiStar / Modlar ve Rutinler için görünmez tetikleyici -->
+        <activity
+            android:name=".SaveClipActivity"
+            android:exported="true"
+            android:label="@string/shortcut_save_clip"
+            android:theme="@style/Theme.MedalLiteAudio.Transparent"
+            android:noHistory="true"
+            android:excludeFromRecents="true"
+            android:finishOnTaskLaunch="true"
+            android:taskAffinity="">
+            <intent-filter>
+                <action android:name="com.oguzemirtopuz.medalliteaudio.ACTION_SAVE_CLIP" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
+            <!-- Samsung Bixby tuşu / Yan tuş "Uygulama aç" listesinde "Klip Al" olarak görünmesi için -->
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+
+        <!-- Sürekli dairesel ses tamponu (Ring Buffer) ön plan servisi -->
+        <service
+            android:name=".audio.AudioRingBufferService"
+            android:enabled="true"
+            android:exported="false"
+            android:foregroundServiceType="microphone" />
+
+    </application>
+
+</manifest>

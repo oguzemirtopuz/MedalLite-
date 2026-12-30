@@ -38,6 +38,18 @@ public class AppConfig
     public bool AutoStartRecording { get; set; } = true;
     public bool StartWithWindows { get; set; } = false;
 
+    // Yerel ağ (LAN) senkron ayarları — ekstra uygulama olmadan telefon bağlantısı
+    public bool EnableLanSync { get; set; } = false;
+    public int LanSyncPort { get; set; } = 8765;
+    public string LanSyncPin { get; set; } = string.Empty;
+    public string AudioSyncSubfolder { get; set; } = "TelefonSes";
+
+    public void EnsureLanSyncPin()
+    {
+        if (string.IsNullOrWhiteSpace(LanSyncPin))
+            LanSyncPin = Random.Shared.Next(100000, 999999).ToString();
+    }
+
     private static string ConfigFilePath =>
         Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "MedalLite", "config.json");
 
