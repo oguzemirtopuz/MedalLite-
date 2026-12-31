@@ -513,6 +513,11 @@ public sealed class FFmpegService : IDisposable
             if (wasapi.DesktopActive || wasapi.MicActive)
             {
                 sb.Append($"-thread_queue_size 2048 -f s16le -ar {wasapi.SampleRate} -ac {wasapi.Channels} -i \"{wasapi.PipePath}\" ");
+                if (wasapi.IsMultiTrack)
+                {
+                    sb.Append($"-thread_queue_size 2048 -f s16le -ar {wasapi.SampleRate} -ac {wasapi.Channels} -i \"{wasapi.DesktopPipePath}\" ");
+                    sb.Append($"-thread_queue_size 2048 -f s16le -ar {wasapi.SampleRate} -ac {wasapi.Channels} -i \"{wasapi.MicPipePath}\" ");
+                }
                 hasAudio = true;
             }
             else
@@ -524,7 +529,9 @@ public sealed class FFmpegService : IDisposable
 
         skippedWarning = warnings.Count > 0 ? string.Join(" ", warnings) : null;
 
-        if (hasAudio)
+        if (hasAudio && wasapi != null && wasapi.IsMultiTrack)
+            sb.Append("-map 0:v -map 1:a -map 2:a -map 3:a ");
+        else if (hasAudio)
             sb.Append("-map 0:v -map 1:a ");
         else
             sb.Append("-map 0:v ");
@@ -782,8 +789,8 @@ public sealed class FFmpegService : IDisposable
             var lines = selected.Select(f => $"file '{f.FullName.Replace("\\", "/").Replace("'", "'\\''")}'");
             await File.WriteAllLinesAsync(concatListPath, lines, new UTF8Encoding(false));
 
-            // Sürekli PTS'li segmentleri kayıpsız birleştir ve başlangıcı 0'a çek
-            var args = $"-hide_banner -loglevel error -f concat -safe 0 -i \"{concatListPath}\" -t {durationSeconds} -c copy -avoid_negative_ts make_zero -movflags +faststart -y \"{outputFile}\"";
+            // Sürekli PTS'li segmentleri ve tüm ses kanallarını (-map 0) kayıpsız birleştir
+            var args = $"-hide_banner -loglevel error -f concat -safe 0 -i \"{concatListPath}\" -map 0 -t {durationSeconds} -c copy -avoid_negative_ts make_zero -movflags +faststart -y \"{outputFile}\"";
             var ok = await RunFfmpegOnceAsync(args, 30000);
             if (!ok || !File.Exists(outputFile))
             {
