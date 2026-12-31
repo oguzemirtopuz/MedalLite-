@@ -28,6 +28,7 @@ public partial class MainWindow : Window
     private bool _allowExit;
     private bool _suppressSelectionChanged;
     private bool _clipsDirty;
+    private bool _isTakingScreenshot;
     private readonly bool _isFirstRun;
 
     private readonly List<ClipItem> _allItems = new();
@@ -151,7 +152,7 @@ public partial class MainWindow : Window
         var menu = new ContextMenuStrip();
         menu.Items.Add("Aç", null, (_, _) => Dispatcher.Invoke(ShowFromTray));
         menu.Items.Add("Klip Al", null, async (_, _) => await TriggerClipAsync());
-        menu.Items.Add("Screenshot Al", null, (_, _) => TriggerScreenshot());
+        menu.Items.Add("Screenshot Al", null, async (_, _) => await TriggerScreenshotAsync());
         menu.Items.Add("Kaydı Başlat / Durdur", null, (_, _) => Dispatcher.Invoke(ToggleRecording));
         menu.Items.Add(new ToolStripSeparator());
         menu.Items.Add("Çıkış", null, (_, _) => Dispatcher.Invoke(ExitApp));
@@ -212,7 +213,7 @@ public partial class MainWindow : Window
         var okClip = _hotkeys.Register(GlobalHotkeyService.ClipHotkeyId, _config.ClipHotkeyModifiers, _config.ClipHotkeyKey,
             () => _ = TriggerClipAsync());
         var okSs = _hotkeys.Register(GlobalHotkeyService.ScreenshotHotkeyId, _config.ScreenshotHotkeyModifiers, _config.ScreenshotHotkeyKey,
-            TriggerScreenshot);
+            () => _ = TriggerScreenshotAsync());
 
         if (!okClip || !okSs)
             SetFooterStatus("Uyarı: Seçilen kısayollardan biri başka bir uygulama tarafından kullanılıyor.");
@@ -248,6 +249,7 @@ public partial class MainWindow : Window
 
     private async Task TriggerClipAsync()
     {
+        DiagLog.Write($"TRIGGER KLIP ({_config.ClipDurationSeconds}s, isRec={_ffmpeg.IsRecording})");
         Dispatcher.Invoke(() =>
         {
             BtnClipNow.IsEnabled = false;
@@ -276,14 +278,31 @@ public partial class MainWindow : Window
                 else
                     _clipsDirty = true;
             }
+            else
+            {
+                _trayIcon?.ShowBalloonTip(2500, "MedalLite", "Klip alınamadı. Kayıt açık mı kontrol edin (diag.log).", ToolTipIcon.Warning);
+            }
         });
     }
 
-    private void TriggerScreenshot()
+    private async Task TriggerScreenshotAsync()
     {
+        if (_isTakingScreenshot) return;
+        _isTakingScreenshot = true;
+        DiagLog.Write("TRIGGER SS");
+
+        string? savedPath = null;
+        try
+        {
+            savedPath = await Task.Run(() => _ffmpeg.TakeScreenshot());
+        }
+        finally
+        {
+            _isTakingScreenshot = false;
+        }
+
         Dispatcher.Invoke(() =>
         {
-            var savedPath = _ffmpeg.TakeScreenshot();
             if (savedPath != null)
             {
                 if (_config.PlaySoundEffects)
@@ -293,6 +312,10 @@ public partial class MainWindow : Window
                     ReloadClips();
                 else
                     _clipsDirty = true;
+            }
+            else
+            {
+                _trayIcon?.ShowBalloonTip(2000, "MedalLite", "Ekran görüntüsü alınamadı (diag.log).", ToolTipIcon.Warning);
             }
         });
     }
@@ -701,7 +724,7 @@ public partial class MainWindow : Window
 
     private async void BtnClipNow_Click(object sender, RoutedEventArgs e) => await TriggerClipAsync();
 
-    private void BtnScreenshot_Click(object sender, RoutedEventArgs e) => TriggerScreenshot();
+    private async void BtnScreenshot_Click(object sender, RoutedEventArgs e) => await TriggerScreenshotAsync();
 
     private void BtnSettings_Click(object sender, RoutedEventArgs e)
     {
