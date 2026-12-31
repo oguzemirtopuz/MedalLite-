@@ -36,6 +36,7 @@ public partial class MainWindow : Window
     public MainWindow()
     {
         InitializeComponent();
+        WindowThemeHelper.AttachDarkTitleBar(this);
 
         _config = AppConfig.Load();
         _isFirstRun = !AppConfig.ConfigExists();
@@ -619,6 +620,7 @@ public partial class MainWindow : Window
         panel.Children.Add(btns);
 
         dialog.Content = panel;
+        WindowThemeHelper.AttachDarkTitleBar(dialog);
         tb.Focus();
         return dialog.ShowDialog() == true ? tb.Text : null;
     }
@@ -641,13 +643,15 @@ public partial class MainWindow : Window
     {
         if (ClipListBox.SelectedItem is not ClipItem item) return;
 
-        var res = System.Windows.MessageBox.Show(
-            $"\"{item.DisplayName}\" dosyasını kalıcı olarak silmek istiyor musunuz?",
+        var confirmed = WindowThemeHelper.ShowConfirmDialog(
+            this,
             "Silme Onayı",
-            MessageBoxButton.YesNo,
-            MessageBoxImage.Question);
+            $"\"{item.DisplayName}\" dosyası kalıcı olarak silinsin mi?\n\nBu işlem geri alınamaz.",
+            confirmText: "Sil",
+            cancelText: "İptal",
+            isDanger: true);
 
-        if (res != MessageBoxResult.Yes) return;
+        if (!confirmed) return;
 
         // Önizleme ve küçük resim tutamaçlarını tamamen serbest bırak
         StopPlayer();

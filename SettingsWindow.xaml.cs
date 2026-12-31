@@ -23,6 +23,7 @@ public partial class SettingsWindow : Window
     public SettingsWindow(AppConfig config)
     {
         InitializeComponent();
+        WindowThemeHelper.AttachDarkTitleBar(this);
         _config = config;
         LoadValues();
     }
@@ -249,13 +250,14 @@ public partial class SettingsWindow : Window
             return;
         }
 
-        var confirm = System.Windows.MessageBox.Show(
-            $"Yeni sürüm bulundu: v{result.LatestVersion} (mevcut: v{result.CurrentVersion})\n\nİndirilip otomatik kurulsun mu?",
+        var confirmed = WindowThemeHelper.ShowConfirmDialog(
+            this,
             "Güncelleme Mevcut",
-            MessageBoxButton.YesNo,
-            MessageBoxImage.Information);
+            $"Yeni sürüm bulundu: v{result.LatestVersion} (mevcut: v{result.CurrentVersion})\n\nİndirilip otomatik kurulsun mu?",
+            confirmText: "İndir ve Kur",
+            cancelText: "Daha Sonra");
 
-        if (confirm != MessageBoxResult.Yes)
+        if (!confirmed)
         {
             TxtUpdateStatus.Text = $"Yeni sürüm mevcut: v{result.LatestVersion}";
             BtnCheckUpdate.IsEnabled = true;
