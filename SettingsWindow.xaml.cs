@@ -40,6 +40,15 @@ public partial class SettingsWindow : Window
 
         CmbCaptureEngine.SelectedIndex = string.Equals(_config.CaptureEngine, "ddagrab", StringComparison.OrdinalIgnoreCase) ? 1 : 0;
 
+        CmbVideoEncoder.SelectedIndex = (_config.VideoEncoder?.Trim().ToLowerInvariant()) switch
+        {
+            "h264_nvenc" => 1,
+            "h264_amf" => 2,
+            "h264_qsv" => 3,
+            "libx264" => 4,
+            _ => 0
+        };
+
         CmbResolution.SelectedIndex = _config.Resolution switch
         {
             "720p" => 0,
@@ -155,6 +164,14 @@ public partial class SettingsWindow : Window
         _config.ClipDurationSeconds = dur;
         _config.VideoBitrateMbps = bitrate;
         _config.CaptureEngine = CmbCaptureEngine.SelectedIndex == 1 ? "ddagrab" : "WGC";
+        _config.VideoEncoder = CmbVideoEncoder.SelectedIndex switch
+        {
+            1 => "h264_nvenc",
+            2 => "h264_amf",
+            3 => "h264_qsv",
+            4 => "libx264",
+            _ => "auto"
+        };
         _config.Resolution = CmbResolution.SelectedIndex switch
         {
             0 => "720p",

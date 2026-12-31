@@ -104,6 +104,87 @@ public sealed class FFmpegService : IDisposable
         return devices;
     }
 
+    private static string? _cachedAutoEncoder;
+    private static string? _cachedAutoEncoderFfmpegPath;
+
+    // Ekran kartına göre gerçekten çalışan en iyi H.264 kodlayıcıyı test ederek bulur.
+    public static string ResolveEncoder(string ffmpegPath, string? preferredEncoder)
+    {
+        var pref = preferredEncoder?.Trim().ToLowerInvariant() ?? "auto";
+        if (pref is "h264_nvenc" or "h264_amf" or "h264_qsv" or "libx264")
+            return pref;
+
+        if (!string.IsNullOrEmpty(_cachedAutoEncoder) &&
+            string.Equals(_cachedAutoEncoderFfmpegPath, ffmpegPath, StringComparison.OrdinalIgnoreCase))
+            return _cachedAutoEncoder;
+
+        string[] candidates = ["h264_nvenc", "h264_amf", "h264_qsv", "libx264"];
+        foreach (var enc in candidates)
+        {
+            if (ProbeEncoder(ffmpegPath, enc))
+            {
+                _cachedAutoEncoder = enc;
+                _cachedAutoEncoderFfmpegPath = ffmpegPath;
+                DiagLog.Write($"ENCODER AUTO-SELECT: {enc}");
+                return enc;
+            }
+        }
+
+        _cachedAutoEncoder = "libx264";
+        _cachedAutoEncoderFfmpegPath = ffmpegPath;
+        return "libx264";
+    }
+
+    public static string GetEncoderShortLabel(string encoder) => encoder switch
+    {
+        "h264_nvenc" => "NVENC",
+        "h264_amf" => "AMF",
+        "h264_qsv" => "QSV",
+        "libx264" => "x264",
+        _ => encoder
+    };
+
+    private static bool ProbeEncoder(string ffmpegPath, string encoder)
+    {
+        try
+        {
+            var pixFmt = encoder == "h264_qsv" ? "nv12" : "yuv420p";
+            var extra = encoder == "h264_amf"
+                ? "-usage lowlatency -quality speed"
+                : (encoder == "h264_nvenc" ? "-preset p1" : "-preset veryfast");
+
+            var args = $"-hide_banner -loglevel error -f lavfi -i color=c=black:s=256x256:d=0.1 -frames:v 1 -pix_fmt {pixFmt} -c:v {encoder} {extra} -f null -";
+            var psi = new ProcessStartInfo
+            {
+                FileName = ffmpegPath,
+                Arguments = args,
+                UseShellExecute = false,
+                RedirectStandardError = true,
+                CreateNoWindow = true
+            };
+
+            using var proc = Process.Start(psi);
+            if (proc == null) return false;
+
+            var stderrTask = proc.StandardError.ReadToEndAsync();
+            if (!proc.WaitForExit(6000))
+            {
+                try { proc.Kill(true); } catch { }
+                DiagLog.Write($"ENCODER PROBE {encoder}: TIMEOUT");
+                return false;
+            }
+            var err = stderrTask.GetAwaiter().GetResult();
+            var ok = proc.ExitCode == 0;
+            DiagLog.Write(ok ? $"ENCODER PROBE {encoder}: OK" : $"ENCODER PROBE {encoder}: FAIL ({err.Trim().Replace("\r", " ").Replace("\n", " | ")})");
+            return ok;
+        }
+        catch (Exception ex)
+        {
+            DiagLog.Write($"ENCODER PROBE {encoder}: EXC {ex.Message}");
+            return false;
+        }
+    }
+
     public bool StartRecording()
     {
         lock (_lock)
@@ -125,7 +206,8 @@ public sealed class FFmpegService : IDisposable
             StopWasapi();
             _stopRequested = false;
 
-            var args = BuildRecorderArguments(out var skippedWarning, out var newWgc, out var newWasapi);
+            var selectedEncoder = ResolveEncoder(_config.FfmpegPath, _config.VideoEncoder);
+            var args = BuildRecorderArguments(selectedEncoder, out var skippedWarning, out var newWgc, out var newWasapi);
             _wgcCapture = newWgc;
             _wasapiLoopback = newWasapi;
             try
@@ -282,8 +364,9 @@ public sealed class FFmpegService : IDisposable
                 _lastError = string.Empty;
                 _autoRestartCount = 0;
                 RecordingStateChanged?.Invoke(true);
-                var engineLabel = _wgcCapture != null ? "WGC + NVENC" : "DXGI + NVENC";
-                var status = $"Arka plan kaydı aktif ({_config.Resolution} {_config.FrameRate} FPS • {engineLabel}).";
+                var engineLabel = _wgcCapture != null ? "WGC" : "DXGI";
+                var encLabel = GetEncoderShortLabel(selectedEncoder);
+                var status = $"Arka plan kaydı aktif ({_config.Resolution} {_config.FrameRate} FPS • {engineLabel} + {encLabel}).";
                 if (!string.IsNullOrWhiteSpace(skippedWarning))
                     status += $" {skippedWarning}";
                 StatusMessage?.Invoke(status);
@@ -374,7 +457,7 @@ public sealed class FFmpegService : IDisposable
         }
     }
 
-    private string BuildRecorderArguments(out string? skippedWarning, out WgcCaptureService? wgc, out WasapiLoopbackService? wasapi)
+    private string BuildRecorderArguments(string encoder, out string? skippedWarning, out WgcCaptureService? wgc, out WasapiLoopbackService? wasapi)
     {
         wgc = null;
         wasapi = null;
@@ -456,20 +539,44 @@ public sealed class FFmpegService : IDisposable
             _ => null
         };
         var sourceHeight = useWgc && wgc != null ? wgc.Height : GetPhysicalPrimaryScreenHeight();
+        var needsScale = targetHeight.HasValue && targetHeight.Value < sourceHeight;
+        var targetPixFmt = encoder switch
+        {
+            "h264_amf" or "h264_qsv" => "nv12",
+            _ => "yuv420p"
+        };
+
         if (useWgc)
         {
-            // Ölçekleme yoksa BGRA doğrudan NVENC'e gider; renk dönüşümü CPU yerine GPU'da yapılır
-            if (targetHeight.HasValue && targetHeight.Value < sourceHeight)
-                sb.Append($"-vf \"scale=-2:{targetHeight.Value},format=yuv420p\" ");
+            // NVENC ve AMF BGRA rawvideo'yu doğrudan alabilir; ölçekleme veya QSV/x264 için dönüştür
+            if (needsScale)
+                sb.Append($"-vf \"scale=-2:{targetHeight!.Value},format={targetPixFmt}\" ");
+            else if (encoder is "h264_qsv" or "libx264")
+                sb.Append($"-vf \"format={targetPixFmt}\" ");
         }
-        else if (targetHeight.HasValue && targetHeight.Value < sourceHeight)
+        else
         {
-            sb.Append($"-vf \"hwdownload,format=bgra,scale=-2:{targetHeight.Value},format=yuv420p\" ");
+            // ddagrab d3d11 GPU dokusu üretir: NVENC ve AMF ölçekleme yoksa sıfır-kopya alabilir
+            if (needsScale)
+                sb.Append($"-vf \"hwdownload,format=bgra,scale=-2:{targetHeight!.Value},format={targetPixFmt}\" ");
+            else if (encoder is "h264_qsv" or "libx264")
+                sb.Append($"-vf \"hwdownload,format=bgra,format={targetPixFmt}\" ");
         }
 
-        // Video kodlama: sabit FPS (CFR), düşük gecikmeli NVENC H.264 ve sıfır B-frame
+        // Video kodlama: NVIDIA (NVENC), AMD (AMF), Intel (QSV) veya CPU (libx264)
         var gop = fps * segSec;
-        sb.Append($"-fps_mode cfr -r {fps} -c:v h264_nvenc -preset p1 -tune ll -zerolatency 1 -rc cbr -b:v {bitrate}M -maxrate {bitrate + 4}M -bufsize {bitrate * 2}M -bf 0 -g {gop} -keyint_min {gop} -force_key_frames \"expr:gte(t,n_forced*{segSec})\" ");
+        var encoderArgs = encoder switch
+        {
+            // AMD Radeon: düşük gecikmeli AMF hız profili (eski/yeni FFmpeg sürümleriyle uyumlu)
+            "h264_amf" => $"-c:v h264_amf -usage lowlatency -quality speed -rc cbr -b:v {bitrate}M -maxrate {bitrate + 4}M -bufsize {bitrate * 2}M -bf 0 -g {gop} -force_key_frames \"expr:gte(t,n_forced*{segSec})\" ",
+            // Intel QuickSync: çok hızlı ön ayar + düşük tampon gecikmesi
+            "h264_qsv" => $"-c:v h264_qsv -preset veryfast -async_depth 1 -b:v {bitrate}M -maxrate {bitrate + 4}M -bufsize {bitrate * 2}M -bf 0 -g {gop} -force_key_frames \"expr:gte(t,n_forced*{segSec})\" ",
+            // CPU yedek kodlayıcı: donanım kodlayıcı yoksa düşük gecikmeli x264
+            "libx264" => $"-c:v libx264 -preset veryfast -tune zerolatency -b:v {bitrate}M -maxrate {bitrate + 4}M -bufsize {bitrate * 2}M -bf 0 -g {gop} -keyint_min {gop} -sc_threshold 0 -force_key_frames \"expr:gte(t,n_forced*{segSec})\" ",
+            // NVIDIA (varsayılan, mevcut kanıtlanmış ayar)
+            _ => $"-c:v h264_nvenc -preset p1 -tune ll -zerolatency 1 -rc cbr -b:v {bitrate}M -maxrate {bitrate + 4}M -bufsize {bitrate * 2}M -bf 0 -g {gop} -keyint_min {gop} -force_key_frames \"expr:gte(t,n_forced*{segSec})\" "
+        };
+        sb.Append($"-fps_mode cfr -r {fps} {encoderArgs}");
 
         if (hasAudio)
             sb.Append("-c:a aac -b:a 160k -ar 48000 -ac 2 ");
