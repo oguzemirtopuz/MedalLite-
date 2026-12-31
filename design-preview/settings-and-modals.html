@@ -1,0 +1,411 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>MedalLite — Ayarlar, Modallar ve Tepsi Menüsü (Yön A)</title>
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+  :root {
+    --bg-canvas: #111112;
+    --bg-rail: #171719;
+    --bg-elevated: #1E1E21;
+    --border: #2A2A2E;
+    --border-strong: #3A3A40;
+    --text: #EBEBEB;
+    --text-muted: #8E8E93;
+    --text-dim: #636368;
+    --accent: #E86E1C;
+    --accent-hover: #F28336;
+    --accent-ink: #111112;
+    --danger: #D9534F;
+    --font-ui: "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
+    --font-mono: "Cascadia Mono", "Consolas", ui-monospace, monospace;
+  }
+  body {
+    background: #0B0B0C;
+    color: var(--text);
+    font-family: var(--font-ui);
+    font-size: 13px;
+    line-height: 1.4;
+    padding: 28px;
+    -webkit-font-smoothing: antialiased;
+  }
+  .board {
+    display: grid;
+    grid-template-columns: 520px 1fr;
+    gap: 28px;
+    max-width: 1220px;
+    margin: 0 auto;
+    align-items: start;
+  }
+  .board-label {
+    font-family: var(--font-mono);
+    font-size: 11px;
+    color: var(--text-muted);
+    margin-bottom: 8px;
+    letter-spacing: 0.02em;
+  }
+
+  /* Ayarlar Penceresi */
+  .win {
+    background: var(--bg-canvas);
+    border: 1px solid var(--border-strong);
+    display: flex;
+    flex-direction: column;
+  }
+  .win-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 12px 16px;
+    background: var(--bg-rail);
+    border-bottom: 1px solid var(--border);
+  }
+  .win-title {
+    font-size: 14px;
+    font-weight: 600;
+  }
+  .win-body {
+    padding: 0 18px;
+  }
+  .section {
+    padding: 14px 0;
+    border-bottom: 1px solid var(--border);
+  }
+  .section:last-child { border-bottom: none; }
+  .section-title {
+    font-size: 11.5px;
+    font-weight: 600;
+    color: var(--accent);
+    margin-bottom: 10px;
+  }
+  .row {
+    display: grid;
+    grid-template-columns: 1fr 180px;
+    align-items: center;
+    gap: 12px;
+    margin-bottom: 8px;
+  }
+  .row:last-child { margin-bottom: 0; }
+  .row label {
+    color: #CFCFD4;
+    font-size: 12.5px;
+  }
+  .input, .select {
+    height: 28px;
+    padding: 0 8px;
+    background: var(--bg-rail);
+    border: 1px solid var(--border-strong);
+    border-radius: 2px;
+    color: var(--text);
+    font: inherit;
+    font-size: 12px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    font-variant-numeric: tabular-nums;
+  }
+  .path-row {
+    display: grid;
+    grid-template-columns: 1fr auto;
+    gap: 6px;
+    margin-top: 4px;
+  }
+  .check {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-top: 8px;
+    font-size: 12px;
+    color: #CFCFD4;
+  }
+  .box {
+    width: 14px;
+    height: 14px;
+    border: 1px solid var(--border-strong);
+    border-radius: 2px;
+    background: var(--bg-rail);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+  }
+  .box.on {
+    background: var(--accent);
+    border-color: var(--accent);
+    color: var(--accent-ink);
+  }
+  .hotkey-row {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    margin-top: 4px;
+    margin-bottom: 8px;
+  }
+  .hotkey-row .check { margin-top: 0; }
+  .hotkey-row .select { width: 112px; margin-left: auto; }
+  .lan-grid {
+    display: grid;
+    grid-template-columns: auto 76px auto 90px auto;
+    align-items: center;
+    gap: 8px;
+    margin-top: 8px;
+  }
+  .lan-ip {
+    margin-top: 8px;
+    font-family: var(--font-mono);
+    font-size: 11.5px;
+    color: var(--text-muted);
+  }
+  .update-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+  }
+  .update-sub {
+    font-size: 11.5px;
+    color: var(--text-muted);
+    margin-top: 2px;
+    font-variant-numeric: tabular-nums;
+  }
+  .win-foot {
+    display: flex;
+    justify-content: flex-end;
+    gap: 8px;
+    padding: 12px 16px;
+    background: var(--bg-rail);
+    border-top: 1px solid var(--border);
+  }
+
+  .btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    height: 28px;
+    padding: 0 12px;
+    border-radius: 2px;
+    border: 1px solid var(--border-strong);
+    background: var(--bg-elevated);
+    color: var(--text);
+    font-size: 12px;
+    font-weight: 500;
+    white-space: nowrap;
+  }
+  .btn-primary {
+    background: var(--accent);
+    border-color: var(--accent);
+    color: var(--accent-ink);
+    font-weight: 600;
+  }
+  .btn-danger {
+    background: #2C1918;
+    border-color: #6B312E;
+    color: #F08A84;
+  }
+
+  /* Sağ sütun: Modallar ve tepsi menüsü */
+  .side-stack {
+    display: flex;
+    flex-direction: column;
+    gap: 22px;
+  }
+  .modal-body {
+    padding: 16px;
+    font-size: 12.5px;
+    color: #CFCFD4;
+  }
+  .modal-body p + p { margin-top: 6px; color: var(--text-muted); }
+  .modal-input {
+    width: 100%;
+    height: 30px;
+    margin-top: 8px;
+    padding: 0 9px;
+    background: var(--bg-rail);
+    border: 1px solid var(--accent);
+    border-radius: 2px;
+    color: var(--text);
+    font: inherit;
+    font-size: 12.5px;
+  }
+  .tray-menu {
+    width: 240px;
+    background: var(--bg-rail);
+    border: 1px solid var(--border-strong);
+    padding: 4px 0;
+  }
+  .tray-item {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 7px 14px;
+    font-size: 12px;
+    color: var(--text);
+  }
+  .tray-item.active { background: var(--bg-elevated); }
+  .tray-item.exit { color: #E87870; }
+  .tray-sep {
+    height: 1px;
+    background: var(--border);
+    margin: 4px 0;
+  }
+  .tray-kbd {
+    font-family: var(--font-mono);
+    font-size: 10px;
+    color: var(--text-muted);
+  }
+</style>
+</head>
+<body>
+  <div class="board">
+    <!-- Sol: SettingsWindow -->
+    <div>
+      <div class="board-label">SettingsWindow.xaml — Tüm Bölümler</div>
+      <div class="win">
+        <div class="win-head">
+          <div class="win-title">MedalLite Ayarları</div>
+          <svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="#8E8E93" stroke-width="1.5"><path d="M3 3l10 10M13 3L3 13"/></svg>
+        </div>
+
+        <div class="win-body">
+          <div class="section">
+            <div class="section-title">Klip ve Video</div>
+            <div class="row"><label>Klip süresi (saniye)</label><div class="input">30</div></div>
+            <div class="row"><label>Yakalama motoru</label><div class="select">WGC (Önerilen)<span>▾</span></div></div>
+            <div class="row"><label>Çözünürlük</label><div class="select">1080p<span>▾</span></div></div>
+            <div class="row"><label>Kare hızı (FPS)</label><div class="select">60<span>▾</span></div></div>
+            <div class="row"><label>Bitrate (Mbps)</label><div class="input">12</div></div>
+            <label style="display:block;color:#CFCFD4;font-size:12.5px;margin-top:8px;">Kayıt klasörü</label>
+            <div class="path-row">
+              <div class="input" style="font-family:var(--font-mono);font-size:11.5px;">D:\Klipler</div>
+              <button class="btn" type="button">Seç</button>
+            </div>
+            <div class="check"><span class="box on"><svg width="9" height="9" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="2"><path d="M2 6l3 3 5-6"/></svg></span>Uygulama açılışında arka plan kaydını başlat</div>
+            <div class="check"><span class="box"></span>Windows başlangıcında otomatik aç</div>
+            <div class="check"><span class="box on"><svg width="9" height="9" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="2"><path d="M2 6l3 3 5-6"/></svg></span>Realtime GPU önceliği (yönetici gerekir)</div>
+          </div>
+
+          <div class="section">
+            <div class="section-title">Kısayol Tuşları</div>
+            <div style="font-size:11.5px;color:var(--text-muted);">Klip al</div>
+            <div class="hotkey-row">
+              <div class="check"><span class="box"></span>Ctrl</div>
+              <div class="check"><span class="box on"><svg width="9" height="9" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="2"><path d="M2 6l3 3 5-6"/></svg></span>Alt</div>
+              <div class="check"><span class="box"></span>Shift</div>
+              <div class="select">F9<span>▾</span></div>
+            </div>
+            <div style="font-size:11.5px;color:var(--text-muted);">Ekran görüntüsü al</div>
+            <div class="hotkey-row" style="margin-bottom:0;">
+              <div class="check"><span class="box"></span>Ctrl</div>
+              <div class="check"><span class="box on"><svg width="9" height="9" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="2"><path d="M2 6l3 3 5-6"/></svg></span>Alt</div>
+              <div class="check"><span class="box"></span>Shift</div>
+              <div class="select">F10<span>▾</span></div>
+            </div>
+          </div>
+
+          <div class="section">
+            <div class="section-title">Ses Kaydı</div>
+            <div class="check" style="margin-top:0;"><span class="box on"><svg width="9" height="9" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="2"><path d="M2 6l3 3 5-6"/></svg></span>Oyun ve masaüstü sesini kaydet</div>
+            <div class="select" style="margin-top:6px;">WASAPI Loopback (Otomatik)<span>▾</span></div>
+            <div class="check"><span class="box on"><svg width="9" height="9" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="2"><path d="M2 6l3 3 5-6"/></svg></span>Mikrofonu kaydet</div>
+            <div class="select" style="margin-top:6px;">Varsayılan mikrofon cihazı<span>▾</span></div>
+            <div class="check"><span class="box on"><svg width="9" height="9" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="2"><path d="M2 6l3 3 5-6"/></svg></span>Klip ve ekran görüntüsü ses efektlerini çal</div>
+          </div>
+
+          <div class="section">
+            <div class="section-title">Yerel Ağ Senkronu (Telefon)</div>
+            <div class="check" style="margin-top:0;"><span class="box on"><svg width="9" height="9" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="2"><path d="M2 6l3 3 5-6"/></svg></span>Yerel ağ senkronunu aç</div>
+            <div class="lan-grid">
+              <span style="font-size:12px;color:var(--text-muted);">Port</span>
+              <div class="input">8765</div>
+              <span style="font-size:12px;color:var(--text-muted);">PIN</span>
+              <div class="input" style="font-family:var(--font-mono);">••••••</div>
+              <button class="btn" type="button">Yenile</button>
+            </div>
+            <div class="lan-ip">PC Adresi: 192.168.1.103:8765</div>
+          </div>
+
+          <div class="section">
+            <div class="section-title">Güncellemeler</div>
+            <div class="update-row">
+              <div>
+                <div style="font-size:12.5px;">Mevcut sürüm: v2.2.1</div>
+                <div class="update-sub">Son kontrol: henüz yapılmadı</div>
+              </div>
+              <button class="btn" type="button">Güncellemeyi Kontrol Et</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="win-foot">
+          <button class="btn" type="button">İptal</button>
+          <button class="btn btn-primary" type="button" style="width:92px;">Kaydet</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Sağ: Modallar ve Sistem Tepsisi -->
+    <div class="side-stack">
+      <div>
+        <div class="board-label">Modal — Yeniden Adlandır (ShowRenameDialog)</div>
+        <div class="win" style="max-width:420px;">
+          <div class="win-head"><div class="win-title">Yeniden Adlandır</div></div>
+          <div class="modal-body">
+            <label for="rn">Yeni ad</label>
+            <input id="rn" class="modal-input" type="text" value="Klip_2026-12-30_19-40-12">
+          </div>
+          <div class="win-foot">
+            <button class="btn" type="button">İptal</button>
+            <button class="btn btn-primary" type="button">Kaydet</button>
+          </div>
+        </div>
+      </div>
+
+      <div>
+        <div class="board-label">Modal — Silme Onayı (BtnDelete_Click)</div>
+        <div class="win" style="max-width:420px;">
+          <div class="win-head"><div class="win-title">Silme Onayı</div></div>
+          <div class="modal-body">
+            <p>"Klip_2026-12-30_19-40-12" dosyası kalıcı olarak silinsin mi?</p>
+            <p>Bu işlem geri alınamaz ve küçük resim dosyası da kaldırılır.</p>
+          </div>
+          <div class="win-foot">
+            <button class="btn" type="button">İptal</button>
+            <button class="btn btn-danger" type="button">Sil</button>
+          </div>
+        </div>
+      </div>
+
+      <div>
+        <div class="board-label">Modal — Güncelleme Mevcut</div>
+        <div class="win" style="max-width:420px;">
+          <div class="win-head"><div class="win-title">Güncelleme Mevcut</div></div>
+          <div class="modal-body">
+            <p>Yeni sürüm bulundu. İndirilip otomatik kurulsun mu?</p>
+            <p style="font-family:var(--font-mono);font-size:11.5px;">v2.2.1 → yeni sürüm</p>
+          </div>
+          <div class="win-foot">
+            <button class="btn" type="button">Daha Sonra</button>
+            <button class="btn btn-primary" type="button">İndir ve Kur</button>
+          </div>
+        </div>
+      </div>
+
+      <div>
+        <div class="board-label">Sistem Tepsisi Menüsü (NotifyIcon)</div>
+        <div class="tray-menu">
+          <div class="tray-item active"><span>MedalLite'ı Aç</span></div>
+          <div class="tray-sep"></div>
+          <div class="tray-item"><span>Klip Al</span><span class="tray-kbd">Alt+F9</span></div>
+          <div class="tray-item"><span>Ekran Görüntüsü Al</span><span class="tray-kbd">Alt+F10</span></div>
+          <div class="tray-item"><span>Kaydı Durdur</span></div>
+          <div class="tray-sep"></div>
+          <div class="tray-item exit"><span>Çıkış</span></div>
+        </div>
+      </div>
+    </div>
+  </div>
+</body>
+</html>

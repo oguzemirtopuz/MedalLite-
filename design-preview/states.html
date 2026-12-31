@@ -1,0 +1,220 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>MedalLite — Boş, Hata ve Yükleniyor Durumları (Yön A)</title>
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+  :root {
+    --bg-canvas: #111112;
+    --bg-rail: #171719;
+    --bg-elevated: #1E1E21;
+    --border: #2A2A2E;
+    --border-strong: #3A3A40;
+    --text: #EBEBEB;
+    --text-muted: #8E8E93;
+    --text-dim: #636368;
+    --accent: #E86E1C;
+    --accent-ink: #111112;
+    --danger-bg: #261616;
+    --danger-border: #5E2C29;
+    --danger-text: #F08A84;
+    --font-ui: "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
+    --font-mono: "Cascadia Mono", "Consolas", ui-monospace, monospace;
+  }
+  body {
+    background: #0B0B0C;
+    color: var(--text);
+    font-family: var(--font-ui);
+    font-size: 13px;
+    line-height: 1.45;
+    padding: 28px;
+    -webkit-font-smoothing: antialiased;
+  }
+  .grid {
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+    gap: 24px;
+    max-width: 1220px;
+    margin: 0 auto;
+  }
+  .label {
+    font-family: var(--font-mono);
+    font-size: 11px;
+    color: var(--text-muted);
+    margin-bottom: 8px;
+  }
+  .panel {
+    background: var(--bg-canvas);
+    border: 1px solid var(--border-strong);
+    min-height: 220px;
+    display: flex;
+    flex-direction: column;
+  }
+  .panel-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 9px 14px;
+    background: var(--bg-rail);
+    border-bottom: 1px solid var(--border);
+    font-size: 12px;
+    color: var(--text-muted);
+  }
+  .center-state {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    padding: 28px;
+    text-align: center;
+  }
+  .center-state h3 {
+    font-size: 14px;
+    font-weight: 500;
+    color: var(--text);
+  }
+  .center-state p {
+    font-size: 12px;
+    color: var(--text-muted);
+    max-width: 340px;
+  }
+  .stack {
+    padding: 16px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+  .readout {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    padding: 5px 10px;
+    border: 1px solid var(--border-strong);
+    border-radius: 2px;
+    background: var(--bg-rail);
+    font-size: 12px;
+    width: fit-content;
+    font-variant-numeric: tabular-nums;
+  }
+  .dot {
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: var(--text-dim);
+  }
+  .dot.rec { background: var(--accent); }
+  .btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    height: 28px;
+    padding: 0 11px;
+    border-radius: 2px;
+    border: 1px solid var(--border-strong);
+    background: var(--bg-elevated);
+    color: var(--text);
+    font-size: 12px;
+    width: fit-content;
+  }
+  .btn-disabled {
+    opacity: 0.45;
+    cursor: not-allowed;
+  }
+  .notice {
+    padding: 10px 12px;
+    border: 1px solid var(--border-strong);
+    background: var(--bg-rail);
+    font-size: 12px;
+    color: #CFCFD4;
+    display: flex;
+    align-items: flex-start;
+    gap: 9px;
+  }
+  .notice.error {
+    background: var(--danger-bg);
+    border-color: var(--danger-border);
+    color: var(--danger-text);
+  }
+  .notice.warn {
+    border-color: #6B4423;
+    background: #1E1712;
+    color: #F2B17E;
+  }
+  .mono {
+    font-family: var(--font-mono);
+    font-size: 11px;
+  }
+</style>
+</head>
+<body>
+  <div class="grid">
+    <!-- 1. Boş durum -->
+    <div>
+      <div class="label">EmptyPlaceholder — Seçili dosya yok</div>
+      <div class="panel">
+        <div class="panel-head"><span>Önizleme</span><span>0 seçili</span></div>
+        <div class="center-state">
+          <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="#636368" stroke-width="1.4"><rect x="2" y="4" width="20" height="16" rx="1"/><path d="M10 9l5 3-5 3z"/></svg>
+          <h3>Seçili klip veya görsel yok</h3>
+          <p>Sol listeden bir kayıt seçin veya yeni klip almak için Alt + F9 tuşuna basın.</p>
+        </div>
+      </div>
+    </div>
+
+    <!-- 2. Ses klibi seçili -->
+    <div>
+      <div class="label">AudioPlaceholder — TelefonSes klibi seçili</div>
+      <div class="panel">
+        <div class="panel-head"><span>Ses Klibi</span><span class="mono">M4A · TelefonSes</span></div>
+        <div class="center-state">
+          <svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="#E86E1C" stroke-width="1.5"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3M9 21h6"/></svg>
+          <h3>Ses_2026-12-30_18-55-08</h3>
+          <p>Telefondan yerel ağ üzerinden aktarılan ses kaydı. Alt oynatıcıdan dinleyebilirsiniz.</p>
+        </div>
+      </div>
+    </div>
+
+    <!-- 3. Kayıt durumları ve yükleniyor -->
+    <div>
+      <div class="label">Durum Rozetleri ve Kaydetme (BtnClipNow devre dışı)</div>
+      <div class="panel">
+        <div class="panel-head"><span>Üst Çubuk Durumları</span><span>MainWindow</span></div>
+        <div class="stack">
+          <div class="readout"><span class="dot"></span><span>Durduruldu</span></div>
+          <div class="readout"><span class="dot rec"></span><span>Kayıtta</span><strong style="color:var(--text);">1080p 60 FPS</strong></div>
+          <div style="display:flex;align-items:center;gap:10px;margin-top:4px;">
+            <span class="btn btn-disabled">Klip Al</span>
+            <span style="font-size:12px;color:var(--text-muted);">Son 30 sn klip kaydediliyor...</span>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- 4. Hata ve uyarı bildirimleri -->
+    <div>
+      <div class="label">Hata ve Uyarı Durumları (Alt Çubuk / Ayarlar)</div>
+      <div class="panel">
+        <div class="panel-head"><span>Bildirim Şeritleri</span><span>Hata / Uyarı</span></div>
+        <div class="stack">
+          <div class="notice warn">
+            <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" style="flex-shrink:0;margin-top:1px;"><path d="M8 2L1.5 13.5h13L8 2z"/><path d="M8 6v4M8 12h.01"/></svg>
+            <span>Seçilen kısayollardan biri başka bir uygulama tarafından kullanılıyor.</span>
+          </div>
+          <div class="notice error">
+            <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" style="flex-shrink:0;margin-top:1px;"><circle cx="8" cy="8" r="6"/><path d="M5.5 5.5l5 5M10.5 5.5l-5 5"/></svg>
+            <span>Güncelleme kontrol hatası: HTTP 403 (rate limit exceeded). Daha sonra tekrar deneyin veya Release sayfasından indirin.</span>
+          </div>
+          <div class="notice error">
+            <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" style="flex-shrink:0;margin-top:1px;"><circle cx="8" cy="8" r="6"/><path d="M8 5v3.5M8 11h.01"/></svg>
+            <span>Dosya silinemedi. Dosya başka bir işlem tarafından kullanılıyor olabilir.</span>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</body>
+</html>

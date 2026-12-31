@@ -1,0 +1,650 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>MedalLite — Yön A: Stüdyo Kurgusu (Turuncu)</title>
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+  :root {
+    --bg-canvas: #111112;
+    --bg-rail: #171719;
+    --bg-elevated: #1E1E21;
+    --bg-selected: #26262A;
+    --border: #2A2A2E;
+    --border-strong: #3A3A40;
+    --text: #EBEBEB;
+    --text-muted: #8E8E93;
+    --text-dim: #636368;
+    --rec: #E86E1C;
+    --rec-hover: #F28336;
+    --rec-ink: #111112;
+    --font-ui: "Segoe UI Variable Text", "Segoe UI", system-ui, -apple-system, sans-serif;
+    --font-mono: "Cascadia Mono", "Consolas", ui-monospace, monospace;
+  }
+  html, body {
+    height: 100%;
+    background: var(--bg-canvas);
+    color: var(--text);
+    font-family: var(--font-ui);
+    font-size: 13px;
+    line-height: 1.4;
+    overflow: hidden;
+    -webkit-font-smoothing: antialiased;
+  }
+  button {
+    font: inherit;
+    color: inherit;
+    background: none;
+    border: none;
+    cursor: pointer;
+  }
+  button:focus-visible, input:focus-visible {
+    outline: 1px solid var(--text);
+    outline-offset: 1px;
+  }
+
+  .app {
+    display: grid;
+    grid-template-rows: 46px 1fr 26px;
+    height: 100vh;
+    width: 100vw;
+  }
+
+  /* Üst araç çubuğu */
+  .topbar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    background: var(--bg-rail);
+    border-bottom: 1px solid var(--border);
+    padding: 0 14px;
+    gap: 16px;
+  }
+  .brand-group {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+  }
+  .brand {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-weight: 600;
+    font-size: 13.5px;
+    letter-spacing: -0.01em;
+    color: var(--text);
+  }
+  .brand-mark {
+    width: 10px;
+    height: 10px;
+    background: var(--rec);
+    border-radius: 50%;
+  }
+  .rec-readout {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    padding: 3px 9px;
+    border: 1px solid var(--border-strong);
+    border-radius: 2px;
+    background: var(--bg-canvas);
+    font-size: 12px;
+    color: var(--text-muted);
+    font-variant-numeric: tabular-nums;
+  }
+  .rec-readout .dot {
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: var(--rec);
+  }
+  .rec-readout strong {
+    color: var(--text);
+    font-weight: 500;
+  }
+  .toolbar-actions {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    height: 28px;
+    padding: 0 10px;
+    border-radius: 2px;
+    border: 1px solid var(--border-strong);
+    background: var(--bg-elevated);
+    color: var(--text);
+    font-size: 12px;
+    font-weight: 500;
+    white-space: nowrap;
+  }
+  .btn:hover { background: #29292D; }
+  .btn-primary {
+    background: var(--rec);
+    border-color: var(--rec);
+    color: var(--rec-ink);
+    font-weight: 600;
+  }
+  .btn-primary:hover { background: var(--rec-hover); }
+  .btn-ghost {
+    border-color: transparent;
+    background: transparent;
+    color: var(--text-muted);
+    padding: 0 8px;
+  }
+  .btn-ghost:hover { color: var(--text); background: var(--bg-elevated); }
+  .btn-danger {
+    color: #E87870;
+    border-color: #4A2826;
+    background: transparent;
+  }
+  .btn-danger:hover { background: #2B1A19; }
+  .sep-v {
+    width: 1px;
+    height: 18px;
+    background: var(--border);
+    margin: 0 4px;
+  }
+
+  /* Ana çalışma alanı */
+  .workspace {
+    display: grid;
+    grid-template-columns: 332px 1fr;
+    min-height: 0;
+  }
+
+  /* Sol medya paneli */
+  .sidebar {
+    display: grid;
+    grid-template-rows: auto auto 1fr;
+    background: var(--bg-rail);
+    border-right: 1px solid var(--border);
+    min-height: 0;
+  }
+  .filter-bar {
+    display: flex;
+    border-bottom: 1px solid var(--border);
+    padding: 0 8px;
+    gap: 2px;
+  }
+  .tab {
+    position: relative;
+    padding: 9px 10px 8px;
+    font-size: 12px;
+    color: var(--text-muted);
+    border-bottom: 2px solid transparent;
+    margin-bottom: -1px;
+  }
+  .tab:hover { color: var(--text); }
+  .tab.active {
+    color: var(--text);
+    font-weight: 500;
+    border-bottom-color: var(--rec);
+  }
+  .search-wrap {
+    position: relative;
+    padding: 8px 10px;
+    border-bottom: 1px solid var(--border);
+  }
+  .search-wrap svg {
+    position: absolute;
+    left: 19px;
+    top: 50%;
+    transform: translateY(-50%);
+    color: var(--text-dim);
+    pointer-events: none;
+  }
+  .search-input {
+    width: 100%;
+    height: 28px;
+    padding: 0 10px 0 30px;
+    background: var(--bg-canvas);
+    border: 1px solid var(--border);
+    border-radius: 2px;
+    color: var(--text);
+    font-family: var(--font-ui);
+    font-size: 12px;
+  }
+  .search-input::placeholder { color: var(--text-dim); }
+
+  .clip-list {
+    overflow-y: auto;
+    min-height: 0;
+  }
+  .clip-row {
+    display: grid;
+    grid-template-columns: 76px 1fr 24px;
+    align-items: center;
+    gap: 10px;
+    padding: 8px 10px;
+    border-bottom: 1px solid var(--border);
+    cursor: pointer;
+    border-left: 2px solid transparent;
+  }
+  .clip-row:hover { background: var(--bg-elevated); }
+  .clip-row.selected {
+    background: var(--bg-selected);
+    border-left-color: var(--rec);
+  }
+  .thumb {
+    position: relative;
+    width: 76px;
+    height: 43px;
+    background: #0A0A0B;
+    border: 1px solid var(--border);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    overflow: hidden;
+  }
+  .thumb-video {
+    background:
+      linear-gradient(180deg, #16181C 0%, #0C0D10 100%);
+  }
+  .thumb-audio {
+    background: #141416;
+  }
+  .thumb-shot {
+    background: #171A1E;
+  }
+  .thumb-tag {
+    position: absolute;
+    right: 3px;
+    bottom: 2px;
+    padding: 0 4px;
+    background: #0A0A0BD9;
+    color: #D4D4D8;
+    font-family: var(--font-mono);
+    font-size: 9px;
+    line-height: 14px;
+    letter-spacing: 0.02em;
+  }
+  .row-info { min-width: 0; }
+  .row-title {
+    font-size: 12.5px;
+    font-weight: 500;
+    color: var(--text);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .row-meta {
+    display: flex;
+    gap: 8px;
+    margin-top: 2px;
+    font-size: 11px;
+    color: var(--text-muted);
+    font-variant-numeric: tabular-nums;
+  }
+  .fav-btn {
+    width: 24px;
+    height: 24px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: var(--text-dim);
+  }
+  .fav-btn.on { color: #E86E1C; }
+
+  /* Sağ monitör ve kontrol alanı */
+  .stage {
+    display: grid;
+    grid-template-rows: 1fr auto auto;
+    min-height: 0;
+    background: var(--bg-canvas);
+  }
+  .monitor {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    padding: 20px 24px 12px;
+    min-height: 0;
+  }
+  .frame {
+    position: relative;
+    width: 100%;
+    max-width: 780px;
+    aspect-ratio: 16 / 9;
+    background: #080809;
+    border: 1px solid var(--border);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    overflow: hidden;
+  }
+  .frame-content {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 10px;
+    color: var(--text-dim);
+    text-align: center;
+  }
+  .frame-content span {
+    font-family: var(--font-mono);
+    font-size: 11.5px;
+    color: var(--text-muted);
+  }
+  .frame-overlay-label {
+    position: absolute;
+    left: 12px;
+    top: 10px;
+    font-family: var(--font-mono);
+    font-size: 11px;
+    color: #B4B4BC;
+    background: #080809CC;
+    border: 1px solid #2A2A2E;
+    padding: 2px 6px;
+  }
+
+  /* Transport çubuğu */
+  .transport {
+    display: grid;
+    grid-template-columns: auto 1fr auto auto;
+    align-items: center;
+    gap: 14px;
+    padding: 10px 24px;
+    border-top: 1px solid var(--border);
+    background: var(--bg-rail);
+  }
+  .play-btn {
+    width: 30px;
+    height: 30px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    border: 1px solid var(--border-strong);
+    border-radius: 2px;
+    background: var(--bg-elevated);
+    color: var(--text);
+  }
+  .play-btn:hover { background: #29292D; }
+  .scrubber {
+    position: relative;
+    height: 16px;
+    display: flex;
+    align-items: center;
+  }
+  .scrubber-track {
+    position: relative;
+    width: 100%;
+    height: 3px;
+    background: #2E2E33;
+  }
+  .scrubber-fill {
+    position: absolute;
+    left: 0;
+    top: 0;
+    width: 46%;
+    height: 100%;
+    background: var(--rec);
+  }
+  .scrubber-head {
+    position: absolute;
+    left: 46%;
+    top: 50%;
+    transform: translate(-50%, -50%);
+    width: 10px;
+    height: 10px;
+    background: var(--text);
+    border: 1px solid #080809;
+  }
+  .timecode {
+    font-family: var(--font-mono);
+    font-size: 11.5px;
+    color: var(--text-muted);
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+  }
+  .timecode b { color: var(--text); font-weight: 500; }
+  .volume {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    color: var(--text-muted);
+  }
+  .vol-track {
+    width: 64px;
+    height: 3px;
+    background: #2E2E33;
+    position: relative;
+  }
+  .vol-fill {
+    width: 80%;
+    height: 100%;
+    background: #9A9AA2;
+  }
+
+  /* Eylem şeridi */
+  .action-strip {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    padding: 12px 24px;
+    border-top: 1px solid var(--border);
+    background: var(--bg-canvas);
+  }
+  .selected-meta { min-width: 0; }
+  .selected-title {
+    font-size: 14px;
+    font-weight: 600;
+    color: var(--text);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .selected-sub {
+    font-size: 11.5px;
+    color: var(--text-muted);
+    margin-top: 2px;
+    font-variant-numeric: tabular-nums;
+  }
+  .action-buttons {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex-shrink: 0;
+  }
+
+  /* Alt durum çubuğu */
+  .statusbar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 0 14px;
+    background: var(--bg-rail);
+    border-top: 1px solid var(--border);
+    font-size: 11px;
+    color: var(--text-muted);
+    font-variant-numeric: tabular-nums;
+  }
+  .hotkey-hint {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    color: var(--text-dim);
+  }
+  kbd {
+    font-family: var(--font-mono);
+    font-size: 10px;
+    color: var(--text-muted);
+    background: var(--bg-canvas);
+    border: 1px solid var(--border-strong);
+    padding: 1px 4px;
+    border-radius: 2px;
+  }
+</style>
+</head>
+<body>
+  <div class="app">
+    <header class="topbar">
+      <div class="brand-group">
+        <div class="brand">
+          <span class="brand-mark" aria-hidden="true"></span>
+          <span>MedalLite</span>
+        </div>
+        <div class="rec-readout" aria-label="Kayıt durumu">
+          <span class="dot" aria-hidden="true"></span>
+          <span>Kayıtta</span>
+          <strong>1080p 60 FPS</strong>
+        </div>
+      </div>
+
+      <div class="toolbar-actions">
+        <button class="btn" type="button">
+          <svg width="12" height="12" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><rect x="3" y="3" width="10" height="10" rx="1"/></svg>
+          Kaydı Durdur
+        </button>
+        <button class="btn btn-primary" type="button">
+          <svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><circle cx="8" cy="8" r="5.5"/><circle cx="8" cy="8" r="2" fill="currentColor"/></svg>
+          Klip Al
+        </button>
+        <button class="btn" type="button">
+          <svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><rect x="2" y="3.5" width="12" height="9" rx="1"/><circle cx="8" cy="8" r="2"/></svg>
+          Ekran Görüntüsü
+        </button>
+        <span class="sep-v" aria-hidden="true"></span>
+        <button class="btn btn-ghost" type="button" aria-label="Ayarlar">
+          <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><circle cx="8" cy="8" r="2.2"/><path d="M8 2v1.6M8 12.4V14M2 8h1.6M12.4 8H14M3.7 3.7l1.1 1.1M11.2 11.2l1.1 1.1M12.3 3.7l-1.1 1.1M4.8 11.2l-1.1 1.1"/></svg>
+          Ayarlar
+        </button>
+      </div>
+    </header>
+
+    <main class="workspace">
+      <aside class="sidebar" aria-label="Klip arşivi">
+        <div class="filter-bar" role="tablist">
+          <button class="tab active" type="button" role="tab" aria-selected="true">Tümü</button>
+          <button class="tab" type="button" role="tab" aria-selected="false">Favoriler</button>
+          <button class="tab" type="button" role="tab" aria-selected="false">Klipler</button>
+          <button class="tab" type="button" role="tab" aria-selected="false">SS</button>
+          <button class="tab" type="button" role="tab" aria-selected="false">Ses</button>
+        </div>
+
+        <div class="search-wrap">
+          <svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><circle cx="7" cy="7" r="4.5"/><path d="M10.5 10.5L14 14"/></svg>
+          <input class="search-input" type="search" placeholder="Dosya veya başlık ara" aria-label="Dosya veya başlık ara">
+        </div>
+
+        <div class="clip-list">
+          <div class="clip-row selected">
+            <div class="thumb thumb-video">
+              <svg width="16" height="16" viewBox="0 0 16 16" fill="#6E6E76" aria-hidden="true"><path d="M5 3.5l7.5 4.5L5 12.5z"/></svg>
+              <span class="thumb-tag">MP4</span>
+            </div>
+            <div class="row-info">
+              <div class="row-title">Klip_2026-12-30_19-40-12</div>
+              <div class="row-meta"><span>30.12.2026 19:40</span><span>30 sn</span></div>
+            </div>
+            <button class="fav-btn on" type="button" aria-label="Favorilerden çıkar">
+              <svg width="13" height="13" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M8 1.6l1.9 4 4.4.6-3.2 3.1.8 4.4L8 11.6l-3.9 2.1.8-4.4L1.7 6.2l4.4-.6z"/></svg>
+            </button>
+          </div>
+
+          <div class="clip-row">
+            <div class="thumb thumb-shot">
+              <svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="#6E6E76" stroke-width="1.3" aria-hidden="true"><rect x="2" y="3" width="12" height="10"/><path d="M2.5 11l3-3 2.5 2.5 2-2 3.5 2.5"/></svg>
+              <span class="thumb-tag">PNG</span>
+            </div>
+            <div class="row-info">
+              <div class="row-title">SS_2026-12-30_19-12-04</div>
+              <div class="row-meta"><span>30.12.2026 19:12</span><span>1920x1080</span></div>
+            </div>
+            <button class="fav-btn" type="button" aria-label="Favorilere ekle">
+              <svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" aria-hidden="true"><path d="M8 1.9l1.8 3.7 4 .6-2.9 2.8.7 4-3.6-1.9-3.6 1.9.7-4L2.2 6.2l4-.6z"/></svg>
+            </button>
+          </div>
+
+          <div class="clip-row">
+            <div class="thumb thumb-audio">
+              <svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="#6E6E76" stroke-width="1.4" aria-hidden="true"><rect x="5.8" y="2" width="4.4" height="7.5" rx="2.2"/><path d="M3.5 7.5a4.5 4.5 0 0 0 9 0M8 12v2"/></svg>
+              <span class="thumb-tag">M4A</span>
+            </div>
+            <div class="row-info">
+              <div class="row-title">Ses_2026-12-30_18-55-08</div>
+              <div class="row-meta"><span>TelefonSes</span><span>30 sn</span></div>
+            </div>
+            <button class="fav-btn" type="button" aria-label="Favorilere ekle">
+              <svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" aria-hidden="true"><path d="M8 1.9l1.8 3.7 4 .6-2.9 2.8.7 4-3.6-1.9-3.6 1.9.7-4L2.2 6.2l4-.6z"/></svg>
+            </button>
+          </div>
+
+          <div class="clip-row">
+            <div class="thumb thumb-video">
+              <svg width="16" height="16" viewBox="0 0 16 16" fill="#6E6E76" aria-hidden="true"><path d="M5 3.5l7.5 4.5L5 12.5z"/></svg>
+              <span class="thumb-tag">MP4</span>
+            </div>
+            <div class="row-info">
+              <div class="row-title">Klip_2026-12-28_17-41-05</div>
+              <div class="row-meta"><span>28.12.2026 17:41</span><span>30 sn</span></div>
+            </div>
+            <button class="fav-btn" type="button" aria-label="Favorilere ekle">
+              <svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" aria-hidden="true"><path d="M8 1.9l1.8 3.7 4 .6-2.9 2.8.7 4-3.6-1.9-3.6 1.9.7-4L2.2 6.2l4-.6z"/></svg>
+            </button>
+          </div>
+        </div>
+      </aside>
+
+      <section class="stage" aria-label="Önizleme">
+        <div class="monitor">
+          <div class="frame">
+            <div class="frame-overlay-label">1080p • 60 FPS • h264_nvenc</div>
+            <div class="frame-content">
+              <svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="#45454C" stroke-width="1.3" aria-hidden="true"><rect x="2" y="4" width="20" height="16" rx="1"/><path d="M10 9l5 3-5 3z" fill="#45454C"/></svg>
+              <span>Video önizleme alanı (örnek kare yerine gerçek klip yüklenir)</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="transport">
+          <button class="play-btn" type="button" aria-label="Duraklat">
+            <svg width="12" height="12" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><rect x="4" y="3" width="3" height="10"/><rect x="9" y="3" width="3" height="10"/></svg>
+          </button>
+          <div class="scrubber" aria-label="Zaman çizelgesi">
+            <div class="scrubber-track">
+              <div class="scrubber-fill"></div>
+              <div class="scrubber-head"></div>
+            </div>
+          </div>
+          <div class="timecode"><b>00:14</b> / 00:30</div>
+          <div class="volume" aria-label="Ses seviyesi">
+            <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><path d="M3 6h2.5L9 3v10L5.5 10H3z"/><path d="M11.5 5.5a3.5 3.5 0 0 1 0 5"/></svg>
+            <div class="vol-track"><div class="vol-fill"></div></div>
+          </div>
+        </div>
+
+        <div class="action-strip">
+          <div class="selected-meta">
+            <div class="selected-title">Klip_2026-12-30_19-40-12</div>
+            <div class="selected-sub">30.12.2026 19:40  •  Klip_2026-12-30_19-40-12.mp4  •  Kayıt dizinindeki dosya boyutu</div>
+          </div>
+          <div class="action-buttons">
+            <button class="btn" type="button">
+              <svg width="12" height="12" viewBox="0 0 16 16" fill="#E86E1C" aria-hidden="true"><path d="M8 1.6l1.9 4 4.4.6-3.2 3.1.8 4.4L8 11.6l-3.9 2.1.8-4.4L1.7 6.2l4.4-.6z"/></svg>
+              Favorilerde
+            </button>
+            <button class="btn" type="button">Adlandır</button>
+            <button class="btn" type="button">Oynatıcıda Aç</button>
+            <button class="btn" type="button">Klasörde Göster</button>
+            <button class="btn btn-danger" type="button">Sil</button>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <footer class="statusbar">
+      <span>Hazır.</span>
+      <div class="hotkey-hint">
+        <span>Klip <kbd>Alt</kbd> <kbd>F9</kbd> (30 sn)</span>
+        <span>SS <kbd>Alt</kbd> <kbd>F10</kbd></span>
+      </div>
+    </footer>
+  </div>
+</body>
+</html>
