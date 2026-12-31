@@ -44,7 +44,7 @@
                                 <ColumnDefinition Width="170"/>
                             </Grid.ColumnDefinitions>
                             <TextBlock Text="Yakalama motoru" VerticalAlignment="Center" Foreground="#CFCFD4" FontSize="12.5"/>
-                            <ComboBox x:Name="CmbCaptureEngine" Grid.Column="1" Foreground="#111112" Height="28" Padding="6,3">
+                            <ComboBox x:Name="CmbCaptureEngine" Grid.Column="1">
                                 <ComboBoxItem Content="WGC (Önerilen)"/>
                                 <ComboBoxItem Content="DXGI ddagrab"/>
                             </ComboBox>
@@ -56,7 +56,7 @@
                                 <ColumnDefinition Width="170"/>
                             </Grid.ColumnDefinitions>
                             <TextBlock Text="Çözünürlük" VerticalAlignment="Center" Foreground="#CFCFD4" FontSize="12.5"/>
-                            <ComboBox x:Name="CmbResolution" Grid.Column="1" Foreground="#111112" Height="28" Padding="6,3">
+                            <ComboBox x:Name="CmbResolution" Grid.Column="1">
                                 <ComboBoxItem Content="720p"/>
                                 <ComboBoxItem Content="1080p"/>
                                 <ComboBoxItem Content="1440p"/>
@@ -70,7 +70,7 @@
                                 <ColumnDefinition Width="170"/>
                             </Grid.ColumnDefinitions>
                             <TextBlock Text="Kare hızı (FPS)" VerticalAlignment="Center" Foreground="#CFCFD4" FontSize="12.5"/>
-                            <ComboBox x:Name="CmbFps" Grid.Column="1" Foreground="#111112" Height="28" Padding="6,3">
+                            <ComboBox x:Name="CmbFps" Grid.Column="1">
                                 <ComboBoxItem Content="30"/>
                                 <ComboBoxItem Content="60"/>
                                 <ComboBoxItem Content="120"/>
@@ -118,7 +118,7 @@
                                 <CheckBox x:Name="ChkClipAlt" Content="Alt" Foreground="#CFCFD4" FontSize="12" Margin="0,0,12,0"/>
                                 <CheckBox x:Name="ChkClipShift" Content="Shift" Foreground="#CFCFD4" FontSize="12"/>
                             </StackPanel>
-                            <ComboBox x:Name="CmbClipKey" Grid.Column="1" Foreground="#111112" Height="28" Padding="6,3"/>
+                            <ComboBox x:Name="CmbClipKey" Grid.Column="1"/>
                         </Grid>
 
                         <TextBlock Text="Ekran görüntüsü al" Foreground="#8E8E93" FontSize="11.5" Margin="0,0,0,4"/>
@@ -132,7 +132,7 @@
                                 <CheckBox x:Name="ChkSsAlt" Content="Alt" Foreground="#CFCFD4" FontSize="12" Margin="0,0,12,0"/>
                                 <CheckBox x:Name="ChkSsShift" Content="Shift" Foreground="#CFCFD4" FontSize="12"/>
                             </StackPanel>
-                            <ComboBox x:Name="CmbSsKey" Grid.Column="1" Foreground="#111112" Height="28" Padding="6,3"/>
+                            <ComboBox x:Name="CmbSsKey" Grid.Column="1"/>
                         </Grid>
                     </StackPanel>
                 </Border>
@@ -143,10 +143,10 @@
                         <TextBlock Text="Ses Kaydı" FontSize="11.5" FontWeight="SemiBold" Foreground="#E86E1C" Margin="0,0,0,10"/>
 
                         <CheckBox x:Name="ChkDesktopAudio" Content="Oyun ve masaüstü sesini kaydet" Foreground="#CFCFD4" FontSize="12" Margin="0,0,0,6"/>
-                        <ComboBox x:Name="CmbDesktopAudio" Foreground="#111112" Height="28" Padding="6,3" Margin="0,0,0,10"/>
+                        <ComboBox x:Name="CmbDesktopAudio" Margin="0,0,0,10"/>
 
                         <CheckBox x:Name="ChkMicAudio" Content="Mikrofonu kaydet" Foreground="#CFCFD4" FontSize="12" Margin="0,0,0,6"/>
-                        <ComboBox x:Name="CmbMicAudio" Foreground="#111112" Height="28" Padding="6,3" Margin="0,0,0,10"/>
+                        <ComboBox x:Name="CmbMicAudio" Margin="0,0,0,10"/>
 
                         <CheckBox x:Name="ChkSoundEffects" Content="Klip ve ekran görüntüsü ses efektlerini çal" Foreground="#CFCFD4" FontSize="12"/>
                     </StackPanel>
