@@ -3,20 +3,21 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         Title="MedalLite"
         Icon="Assets/app.ico"
-        Width="1160" Height="700"
-        MinWidth="860" MinHeight="540"
+        Width="1240" Height="740"
+        MinWidth="880" MinHeight="560"
         WindowStartupLocation="CenterScreen"
-        Background="#0E1015"
-        Foreground="#F3F4F6">
+        Background="#111112"
+        Foreground="#EBEBEB"
+        FontFamily="Segoe UI Variable Text, Segoe UI">
     <Grid>
         <Grid.RowDefinitions>
-            <RowDefinition Height="60"/>
+            <RowDefinition Height="46"/>
             <RowDefinition Height="*"/>
-            <RowDefinition Height="28"/>
+            <RowDefinition Height="26"/>
         </Grid.RowDefinitions>
 
-        <!-- Üst Çubuk -->
-        <Border Grid.Row="0" Background="#151820" BorderBrush="#2A3040" BorderThickness="0,0,0,1" Padding="18,0">
+        <!-- Üst Araç Çubuğu -->
+        <Border Grid.Row="0" Background="#171719" BorderBrush="#2A2A2E" BorderThickness="0,0,0,1" Padding="14,0">
             <Grid>
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="Auto"/>
@@ -25,87 +26,109 @@
                     <ColumnDefinition Width="Auto"/>
                 </Grid.ColumnDefinitions>
 
-                <!-- Logo / Başlık -->
-                <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,18,0">
-                    <Ellipse Width="12" Height="12" Fill="#F59E0B" Margin="0,0,8,0"/>
-                    <TextBlock Text="MedalLite" FontSize="18" FontWeight="Bold" Foreground="#F3F4F6"/>
+                <!-- Marka -->
+                <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,14,0">
+                    <Ellipse Width="10" Height="10" Fill="#E86E1C" Margin="0,0,8,0"/>
+                    <TextBlock Text="MedalLite" FontSize="13.5" FontWeight="SemiBold" Foreground="#EBEBEB"/>
                 </StackPanel>
 
-                <!-- Kayıt Durum Rozeti -->
-                <Border x:Name="StatusBadge" Grid.Column="1" Background="#1F2430" BorderBrush="#2F364A" BorderThickness="1"
-                        CornerRadius="12" Padding="10,4" VerticalAlignment="Center">
+                <!-- Kayıt Durum Göstergesi -->
+                <Border x:Name="StatusBadge" Grid.Column="1" Background="#111112" BorderBrush="#3A3A40" BorderThickness="1"
+                        CornerRadius="2" Padding="9,3" VerticalAlignment="Center">
                     <StackPanel Orientation="Horizontal">
-                        <Ellipse x:Name="StatusDot" Width="8" Height="8" Fill="#9CA3AF" Margin="0,0,6,0" VerticalAlignment="Center"/>
-                        <TextBlock x:Name="StatusText" Text="Durduruldu" FontSize="12" Foreground="#D1D5DB" VerticalAlignment="Center"/>
+                        <Ellipse x:Name="StatusDot" Width="6" Height="6" Fill="#636368" Margin="0,0,7,0" VerticalAlignment="Center"/>
+                        <TextBlock x:Name="StatusText" Text="Durduruldu" FontSize="12" Foreground="#EBEBEB" VerticalAlignment="Center"/>
                     </StackPanel>
                 </Border>
 
-                <!-- Sağ Hızlı Eylemler -->
+                <!-- Sağ Eylemler -->
                 <StackPanel Grid.Column="3" Orientation="Horizontal" VerticalAlignment="Center">
-                    <Button x:Name="BtnToggleRecord" Content="● Kaydı Başlat" Style="{StaticResource DarkButton}" Margin="0,0,8,0" Click="BtnToggleRecord_Click"/>
-                    <Button x:Name="BtnClipNow" Content="Klip Al" Style="{StaticResource AccentButton}" Margin="0,0,8,0" Click="BtnClipNow_Click"/>
-                    <Button x:Name="BtnScreenshot" Content="Screenshot" Style="{StaticResource DarkButton}" Margin="0,0,8,0" Click="BtnScreenshot_Click"/>
-                    <Button Content="Ayarlar" Style="{StaticResource DarkButton}" Click="BtnSettings_Click"/>
+                    <Button x:Name="BtnToggleRecord" Content="Kaydı Başlat" Style="{StaticResource DarkButton}" Margin="0,0,6,0" Click="BtnToggleRecord_Click"/>
+                    <Button x:Name="BtnClipNow" Content="Klip Al" Style="{StaticResource AccentButton}" Margin="0,0,6,0" Click="BtnClipNow_Click"/>
+                    <Button x:Name="BtnScreenshot" Content="Ekran Görüntüsü" Style="{StaticResource DarkButton}" Margin="0,0,6,0" Click="BtnScreenshot_Click"/>
+                    <Rectangle Width="1" Height="18" Fill="#2A2A2E" Margin="4,0,6,0" VerticalAlignment="Center"/>
+                    <Button Style="{StaticResource GhostButton}" Click="BtnSettings_Click">
+                        <StackPanel Orientation="Horizontal">
+                            <Path Data="M8,5.8 A2.2,2.2 0 1,1 7.99,5.8 M8,2 L8,3.6 M8,12.4 L8,14 M2,8 L3.6,8 M12.4,8 L14,8 M3.7,3.7 L4.8,4.8 M11.2,11.2 L12.3,12.3 M12.3,3.7 L11.2,4.8 M4.8,11.2 L3.7,12.3"
+                                  Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
+                                  StrokeThickness="1.3" Width="13" Height="13" Stretch="Uniform" Margin="0,0,6,0" VerticalAlignment="Center"/>
+                            <TextBlock Text="Ayarlar" VerticalAlignment="Center"/>
+                        </StackPanel>
+                    </Button>
                 </StackPanel>
             </Grid>
         </Border>
 
-        <!-- Ana İçerik -->
+        <!-- Ana Çalışma Alanı -->
         <Grid Grid.Row="1">
             <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="360"/>
+                <ColumnDefinition Width="336"/>
                 <ColumnDefinition Width="*"/>
             </Grid.ColumnDefinitions>
 
-            <!-- Sol Panel: Filtre + Arama + Klip Listesi -->
-            <Border Grid.Column="0" Background="#12151C" BorderBrush="#2A3040" BorderThickness="0,0,1,0">
-                <Grid Margin="12">
+            <!-- Sol Medya Paneli -->
+            <Border Grid.Column="0" Background="#171719" BorderBrush="#2A2A2E" BorderThickness="0,0,1,0">
+                <Grid>
                     <Grid.RowDefinitions>
                         <RowDefinition Height="Auto"/>
                         <RowDefinition Height="Auto"/>
                         <RowDefinition Height="*"/>
                     </Grid.RowDefinitions>
 
-                    <!-- Filtre Sekmeleri -->
-                    <WrapPanel Grid.Row="0" Margin="0,0,0,10">
-                        <RadioButton x:Name="FilterAll" Content="Tümü" GroupName="Filters" IsChecked="True" Style="{StaticResource FilterButton}" Checked="Filter_Changed"/>
-                        <RadioButton x:Name="FilterFav" Content="★ Favoriler" GroupName="Filters" Style="{StaticResource FilterButton}" Checked="Filter_Changed"/>
-                        <RadioButton x:Name="FilterClips" Content="Klipler" GroupName="Filters" Style="{StaticResource FilterButton}" Checked="Filter_Changed"/>
-                        <RadioButton x:Name="FilterShots" Content="SS" GroupName="Filters" Style="{StaticResource FilterButton}" Checked="Filter_Changed"/>
-                        <RadioButton x:Name="FilterAudio" Content="Ses" GroupName="Filters" Style="{StaticResource FilterButton}" Checked="Filter_Changed"/>
-                    </WrapPanel>
+                    <!-- Alt Çizgili Filtre Sekmeleri -->
+                    <Border Grid.Row="0" BorderBrush="#2A2A2E" BorderThickness="0,0,0,1" Padding="8,0">
+                        <WrapPanel>
+                            <RadioButton x:Name="FilterAll" Content="Tümü" GroupName="Filters" IsChecked="True" Style="{StaticResource FilterButton}" Checked="Filter_Changed"/>
+                            <RadioButton x:Name="FilterFav" Content="Favoriler" GroupName="Filters" Style="{StaticResource FilterButton}" Checked="Filter_Changed"/>
+                            <RadioButton x:Name="FilterClips" Content="Klipler" GroupName="Filters" Style="{StaticResource FilterButton}" Checked="Filter_Changed"/>
+                            <RadioButton x:Name="FilterShots" Content="SS" GroupName="Filters" Style="{StaticResource FilterButton}" Checked="Filter_Changed"/>
+                            <RadioButton x:Name="FilterAudio" Content="Ses" GroupName="Filters" Style="{StaticResource FilterButton}" Checked="Filter_Changed"/>
+                        </WrapPanel>
+                    </Border>
 
                     <!-- Arama Kutusu -->
-                    <TextBox x:Name="TxtSearch" Grid.Row="1"
-                             Background="#1B1F2A" Foreground="#F3F4F6" BorderBrush="#2F364A"
-                             BorderThickness="1" Padding="10,6" Margin="0,0,0,10" FontSize="12.5"
-                             TextChanged="TxtSearch_TextChanged"/>
+                    <Border Grid.Row="1" BorderBrush="#2A2A2E" BorderThickness="0,0,0,1" Padding="10,8">
+                        <Grid>
+                            <Path Data="M7,2.5 A4.5,4.5 0 1,1 6.99,2.5 M10.5,10.5 L14,14"
+                                  Stroke="#636368" StrokeThickness="1.5" Width="12" Height="12" Stretch="Uniform"
+                                  HorizontalAlignment="Left" VerticalAlignment="Center" Margin="9,0,0,0" IsHitTestVisible="False" Panel.ZIndex="1"/>
+                            <TextBox x:Name="TxtSearch"
+                                     Background="#111112" Foreground="#EBEBEB" BorderBrush="#2A2A2E"
+                                     BorderThickness="1" Height="28" Padding="28,4,8,4" FontSize="12"
+                                     CaretBrush="#E86E1C"
+                                     VerticalContentAlignment="Center"
+                                     TextChanged="TxtSearch_TextChanged"/>
+                        </Grid>
+                    </Border>
 
-                    <!-- Klip Kartları Listesi -->
+                    <!-- Satır Tabanlı Klip Listesi (Kart/Gölge Yok) -->
                     <ListBox x:Name="ClipListBox" Grid.Row="2"
-                             Background="Transparent" BorderThickness="0"
+                             Background="Transparent" BorderThickness="0" Padding="0"
                              ScrollViewer.HorizontalScrollBarVisibility="Disabled"
                              SelectionChanged="ClipListBox_SelectionChanged">
                         <ListBox.ItemContainerStyle>
                             <Style TargetType="ListBoxItem">
                                 <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
                                 <Setter Property="Padding" Value="0"/>
-                                <Setter Property="Margin" Value="0,0,0,8"/>
+                                <Setter Property="Margin" Value="0"/>
                                 <Setter Property="Background" Value="Transparent"/>
                                 <Setter Property="Template">
                                     <Setter.Value>
                                         <ControlTemplate TargetType="ListBoxItem">
-                                            <Border x:Name="card" Background="#171A21" BorderBrush="#252B3B"
-                                                    BorderThickness="1" CornerRadius="8" Padding="8" Cursor="Hand">
-                                                <ContentPresenter/>
+                                            <Border x:Name="row" Background="Transparent"
+                                                    BorderBrush="#2A2A2E" BorderThickness="0,0,0,1"
+                                                    Padding="8,8,10,8" Cursor="Hand">
+                                                <Border x:Name="accentBar" BorderBrush="Transparent" BorderThickness="2,0,0,0" Padding="8,0,0,0">
+                                                    <ContentPresenter/>
+                                                </Border>
                                             </Border>
                                             <ControlTemplate.Triggers>
                                                 <Trigger Property="IsMouseOver" Value="True">
-                                                    <Setter TargetName="card" Property="Background" Value="#1E2330"/>
+                                                    <Setter TargetName="row" Property="Background" Value="#1E1E21"/>
                                                 </Trigger>
                                                 <Trigger Property="IsSelected" Value="True">
-                                                    <Setter TargetName="card" Property="Background" Value="#222736"/>
-                                                    <Setter TargetName="card" Property="BorderBrush" Value="#F59E0B"/>
+                                                    <Setter TargetName="row" Property="Background" Value="#26262A"/>
+                                                    <Setter TargetName="accentBar" Property="BorderBrush" Value="#E86E1C"/>
                                                 </Trigger>
                                             </ControlTemplate.Triggers>
                                         </ControlTemplate>
@@ -117,35 +140,39 @@
                             <DataTemplate>
                                 <Grid>
                                     <Grid.ColumnDefinitions>
-                                        <ColumnDefinition Width="92"/>
+                                        <ColumnDefinition Width="78"/>
                                         <ColumnDefinition Width="*"/>
-                                        <ColumnDefinition Width="Auto"/>
+                                        <ColumnDefinition Width="26"/>
                                     </Grid.ColumnDefinitions>
 
                                     <!-- Küçük Önizleme -->
-                                    <Border Width="84" Height="48" Background="#0E1015" CornerRadius="5" ClipToBounds="True" HorizontalAlignment="Left">
+                                    <Border Width="74" Height="42" Background="#0A0A0B" BorderBrush="#2A2A2E" BorderThickness="1"
+                                            CornerRadius="1" ClipToBounds="True" HorizontalAlignment="Left">
                                         <Grid>
                                             <Image Source="{Binding ThumbnailImage}" Stretch="UniformToFill"/>
-                                            <Border Background="#CC0E1015" CornerRadius="3" Padding="4,1"
-                                                    HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="3">
-                                                <TextBlock Text="{Binding TypeBadge}" FontSize="9" FontWeight="Bold" Foreground="#F59E0B"/>
+                                            <Border Background="#D90A0A0B" CornerRadius="1" Padding="4,1"
+                                                    HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="2">
+                                                <TextBlock Text="{Binding TypeBadge}" FontFamily="Cascadia Mono, Consolas" FontSize="8.5" FontWeight="SemiBold" Foreground="#D4D4D8"/>
                                             </Border>
                                         </Grid>
                                     </Border>
 
                                     <!-- Bilgi -->
-                                    <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="2,0,4,0">
-                                        <TextBlock Text="{Binding DisplayName}" FontSize="13" FontWeight="SemiBold"
-                                                   Foreground="#F3F4F6" TextTrimming="CharacterEllipsis"/>
-                                        <TextBlock Text="{Binding FormattedDate}" FontSize="11" Foreground="#9CA3AF" Margin="0,2,0,0"/>
-                                        <TextBlock Text="{Binding FormattedSize}" FontSize="10.5" Foreground="#6B7280"/>
+                                    <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="6,0,4,0">
+                                        <TextBlock Text="{Binding DisplayName}" FontSize="12.5" FontWeight="Medium"
+                                                   Foreground="#EBEBEB" TextTrimming="CharacterEllipsis"/>
+                                        <TextBlock FontSize="11" Foreground="#8E8E93" Margin="0,2,0,0">
+                                            <Run Text="{Binding FormattedDate, Mode=OneWay}"/>
+                                            <Run Text="  "/>
+                                            <Run Text="{Binding FormattedSize, Mode=OneWay}"/>
+                                        </TextBlock>
                                     </StackPanel>
 
                                     <!-- Favori Yıldızı -->
                                     <Button Grid.Column="2" Content="{Binding FavoriteGlyph}"
                                             Background="Transparent" BorderThickness="0"
-                                            Foreground="#F59E0B" FontSize="18" Cursor="Hand"
-                                            VerticalAlignment="Center" Padding="4"
+                                            Foreground="#E86E1C" FontSize="15" Cursor="Hand"
+                                            VerticalAlignment="Center" HorizontalAlignment="Center" Padding="2"
                                             Tag="{Binding}" Click="CardFavorite_Click"
                                             ToolTip="Favorilere ekle / çıkar"/>
                                 </Grid>
@@ -155,89 +182,102 @@
                 </Grid>
             </Border>
 
-            <!-- Sağ Panel: Oynatıcı & İşlemler -->
-            <Grid Grid.Column="1" Margin="18">
+            <!-- Sağ Monitör ve Kontrol Sahnesi -->
+            <Grid Grid.Column="1" Background="#111112">
                 <Grid.RowDefinitions>
                     <RowDefinition Height="*"/>
                     <RowDefinition Height="Auto"/>
                     <RowDefinition Height="Auto"/>
                 </Grid.RowDefinitions>
 
-                <!-- Önizleme Alanı -->
-                <Border Grid.Row="0" Background="#090A0D" BorderBrush="#252B3B" BorderThickness="1" CornerRadius="10" ClipToBounds="True">
-                    <Grid>
-                        <TextBlock x:Name="EmptyPlaceholder"
-                                   Text="Sol listeden bir klip veya ekran görüntüsü seçin."
-                                   Foreground="#6B7280" FontSize="14"
-                                   HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                <!-- Önizleme Monitörü -->
+                <Grid Grid.Row="0" Margin="24,20,24,14">
+                    <Border Background="#080809" BorderBrush="#2A2A2E" BorderThickness="1" CornerRadius="1" ClipToBounds="True">
+                        <Grid>
+                            <StackPanel x:Name="EmptyPlaceholder" HorizontalAlignment="Center" VerticalAlignment="Center">
+                                <Path Data="M2,4 L22,4 L22,20 L2,20 Z M10,9 L15,12 L10,15 Z"
+                                      Stroke="#45454C" StrokeThickness="1.3" Width="32" Height="32" Stretch="Uniform"
+                                      HorizontalAlignment="Center" Margin="0,0,0,10"/>
+                                <TextBlock Text="Sol listeden bir kayıt seçin veya Alt + F9 ile klip alın."
+                                           Foreground="#8E8E93" FontSize="12.5" HorizontalAlignment="Center"/>
+                            </StackPanel>
 
-                        <StackPanel x:Name="AudioPlaceholder" Visibility="Collapsed"
-                                    HorizontalAlignment="Center" VerticalAlignment="Center">
-                            <TextBlock Text="🎙" FontSize="54" HorizontalAlignment="Center" Margin="0,0,0,10"/>
-                            <TextBlock x:Name="TxtAudioTitle" Text="Ses Klibi" FontSize="16" FontWeight="SemiBold"
-                                       Foreground="#F59E0B" HorizontalAlignment="Center"/>
-                            <TextBlock Text="Telefondan aktarılan ses kaydı" FontSize="12"
-                                       Foreground="#9CA3AF" HorizontalAlignment="Center" Margin="0,4,0,0"/>
-                        </StackPanel>
+                            <StackPanel x:Name="AudioPlaceholder" Visibility="Collapsed"
+                                        HorizontalAlignment="Center" VerticalAlignment="Center">
+                                <Path Data="M9,3 A3,3 0 0,1 15,3 L15,11 A3,3 0 0,1 9,11 Z M5,11 A7,7 0 0,0 19,11 M12,18 L12,21 M9,21 L15,21"
+                                      Stroke="#E86E1C" StrokeThickness="1.5" Width="32" Height="32" Stretch="Uniform"
+                                      HorizontalAlignment="Center" Margin="0,0,0,10"/>
+                                <TextBlock x:Name="TxtAudioTitle" Text="Ses Klibi" FontSize="15" FontWeight="SemiBold"
+                                           Foreground="#EBEBEB" HorizontalAlignment="Center"/>
+                                <TextBlock Text="Telefondan yerel ağ üzerinden aktarılan ses kaydı" FontSize="12"
+                                           Foreground="#8E8E93" HorizontalAlignment="Center" Margin="0,4,0,0"/>
+                            </StackPanel>
 
-                        <MediaElement x:Name="Player" LoadedBehavior="Manual" UnloadedBehavior="Stop"
-                                      Stretch="Uniform" Visibility="Collapsed"
-                                      RenderOptions.BitmapScalingMode="LowQuality"
-                                      MediaOpened="Player_MediaOpened"
-                                      MediaEnded="Player_MediaEnded"/>
+                            <MediaElement x:Name="Player" LoadedBehavior="Manual" UnloadedBehavior="Stop"
+                                          Stretch="Uniform" Visibility="Collapsed"
+                                          RenderOptions.BitmapScalingMode="LowQuality"
+                                          MediaOpened="Player_MediaOpened"
+                                          MediaEnded="Player_MediaEnded"/>
 
-                        <Image x:Name="ImageViewer" Stretch="Uniform" Visibility="Collapsed"/>
-                    </Grid>
-                </Border>
+                            <Image x:Name="ImageViewer" Stretch="Uniform" Visibility="Collapsed"/>
+                        </Grid>
+                    </Border>
+                </Grid>
 
-                <!-- Video Kontrolleri -->
-                <Border x:Name="PlaybackBar" Grid.Row="1" Background="#151820" BorderBrush="#252B3B"
-                        BorderThickness="1" CornerRadius="8" Padding="12,8" Margin="0,10,0,0" Visibility="Collapsed">
+                <!-- Transport Çubuğu -->
+                <Border x:Name="PlaybackBar" Grid.Row="1" Background="#171719" BorderBrush="#2A2A2E"
+                        BorderThickness="0,1,0,0" Padding="24,10" Visibility="Collapsed">
                     <Grid>
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="Auto"/>
                             <ColumnDefinition Width="*"/>
                             <ColumnDefinition Width="Auto"/>
-                            <ColumnDefinition Width="90"/>
+                            <ColumnDefinition Width="Auto"/>
                         </Grid.ColumnDefinitions>
 
-                        <Button x:Name="BtnPlayPause" Content="⏸" Width="36" Height="30" Padding="0"
+                        <Button x:Name="BtnPlayPause" Content="⏸" Width="30" Height="30" Padding="0"
                                 Style="{StaticResource DarkButton}" Click="BtnPlayPause_Click"/>
 
-                        <Slider x:Name="SeekSlider" Grid.Column="1" Margin="12,0" VerticalAlignment="Center"
+                        <Slider x:Name="SeekSlider" Grid.Column="1" Margin="14,0" VerticalAlignment="Center"
                                 Minimum="0" Maximum="100"
                                 Thumb.DragStarted="SeekSlider_DragStarted"
                                 Thumb.DragCompleted="SeekSlider_DragCompleted"
                                 ValueChanged="SeekSlider_ValueChanged"/>
 
                         <TextBlock x:Name="TxtTime" Grid.Column="2" Text="00:00 / 00:00"
-                                   Foreground="#9CA3AF" FontSize="12" VerticalAlignment="Center" Margin="0,0,12,0"/>
+                                   FontFamily="Cascadia Mono, Consolas" Foreground="#EBEBEB"
+                                   FontSize="11.5" VerticalAlignment="Center" Margin="0,0,16,0"/>
 
-                        <Slider x:Name="VolumeSlider" Grid.Column="3" Minimum="0" Maximum="1" Value="0.8"
-                                VerticalAlignment="Center" ValueChanged="VolumeSlider_ValueChanged" ToolTip="Ses"/>
+                        <StackPanel Grid.Column="3" Orientation="Horizontal" VerticalAlignment="Center">
+                            <Path Data="M3,6 L5.5,6 L9,3 L9,13 L5.5,10 L3,10 Z M11.5,5.5 A3.5,3.5 0 0,1 11.5,10.5"
+                                  Stroke="#8E8E93" StrokeThickness="1.3" Width="13" Height="13" Stretch="Uniform"
+                                  Margin="0,0,6,0" VerticalAlignment="Center"/>
+                            <Slider x:Name="VolumeSlider" Width="74" Minimum="0" Maximum="1" Value="0.8"
+                                    VerticalAlignment="Center" ValueChanged="VolumeSlider_ValueChanged" ToolTip="Ses"/>
+                        </StackPanel>
                     </Grid>
                 </Border>
 
-                <!-- Klip Başlık & Aksiyon Çubuğu -->
-                <Border x:Name="ActionBar" Grid.Row="2" Background="#151820" BorderBrush="#252B3B"
-                        BorderThickness="1" CornerRadius="8" Padding="14,10" Margin="0,10,0,0" Visibility="Collapsed">
+                <!-- Eylem Şeridi -->
+                <Border x:Name="ActionBar" Grid.Row="2" Background="#111112" BorderBrush="#2A2A2E"
+                        BorderThickness="0,1,0,0" Padding="24,12" Visibility="Collapsed">
                     <Grid>
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="*"/>
                             <ColumnDefinition Width="Auto"/>
                         </Grid.ColumnDefinitions>
 
-                        <StackPanel VerticalAlignment="Center" Margin="0,0,12,0">
-                            <TextBlock x:Name="SelectedTitle" FontSize="16" FontWeight="SemiBold" Foreground="#F3F4F6" TextTrimming="CharacterEllipsis"/>
-                            <TextBlock x:Name="SelectedMeta" FontSize="12" Foreground="#9CA3AF" Margin="0,2,0,0"/>
+                        <StackPanel VerticalAlignment="Center" Margin="0,0,16,0">
+                            <TextBlock x:Name="SelectedTitle" FontSize="14" FontWeight="SemiBold" Foreground="#EBEBEB" TextTrimming="CharacterEllipsis"/>
+                            <TextBlock x:Name="SelectedMeta" FontSize="11.5" Foreground="#8E8E93" Margin="0,2,0,0" TextTrimming="CharacterEllipsis"/>
                         </StackPanel>
 
                         <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
-                            <Button x:Name="BtnFavorite" Content="☆ Favori" Style="{StaticResource DarkButton}" Margin="0,0,8,0" Click="BtnFavorite_Click"/>
-                            <Button Content="Adlandır" Style="{StaticResource DarkButton}" Margin="0,0,8,0" Click="BtnRename_Click"/>
-                            <Button Content="Oynatıcıda Aç" Style="{StaticResource DarkButton}" Margin="0,0,8,0" Click="BtnOpenExternal_Click" ToolTip="Windows Medya Oynatıcı / VLC ile aç"/>
-                            <Button Content="Klasörde Göster" Style="{StaticResource DarkButton}" Margin="0,0,8,0" Click="BtnOpenFolder_Click"/>
-                            <Button Content="Sil" Style="{StaticResource DarkButton}" Foreground="#F87171" Click="BtnDelete_Click"/>
+                            <Button x:Name="BtnFavorite" Content="☆ Favori" Style="{StaticResource DarkButton}" Margin="0,0,6,0" Click="BtnFavorite_Click"/>
+                            <Button Content="Adlandır" Style="{StaticResource DarkButton}" Margin="0,0,6,0" Click="BtnRename_Click"/>
+                            <Button Content="Oynatıcıda Aç" Style="{StaticResource DarkButton}" Margin="0,0,6,0" Click="BtnOpenExternal_Click" ToolTip="Windows Medya Oynatıcı / VLC ile aç"/>
+                            <Button Content="Klasörde Göster" Style="{StaticResource DarkButton}" Margin="0,0,6,0" Click="BtnOpenFolder_Click"/>
+                            <Button Content="Sil" Style="{StaticResource DangerButton}" Click="BtnDelete_Click"/>
                         </StackPanel>
                     </Grid>
                 </Border>
@@ -245,10 +285,10 @@
         </Grid>
 
         <!-- Alt Durum Çubuğu -->
-        <Border Grid.Row="2" Background="#151820" BorderBrush="#2A3040" BorderThickness="0,1,0,0" Padding="14,0">
+        <Border Grid.Row="2" Background="#171719" BorderBrush="#2A2A2E" BorderThickness="0,1,0,0" Padding="14,0">
             <Grid>
-                <TextBlock x:Name="FooterStatus" Text="Hazır." FontSize="11.5" Foreground="#9CA3AF" VerticalAlignment="Center"/>
-                <TextBlock x:Name="FooterHotkeys" Text="" FontSize="11.5" Foreground="#6B7280" HorizontalAlignment="Right" VerticalAlignment="Center"/>
+                <TextBlock x:Name="FooterStatus" Text="Hazır." FontSize="11" Foreground="#8E8E93" VerticalAlignment="Center"/>
+                <TextBlock x:Name="FooterHotkeys" Text="" FontFamily="Cascadia Mono, Consolas" FontSize="10.5" Foreground="#636368" HorizontalAlignment="Right" VerticalAlignment="Center"/>
             </Grid>
         </Border>
     </Grid>

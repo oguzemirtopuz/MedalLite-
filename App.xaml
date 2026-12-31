@@ -4,27 +4,44 @@
              StartupUri="MainWindow.xaml"
              ShutdownMode="OnExplicitShutdown">
     <Application.Resources>
-        <!-- Renk Paleti -->
-        <SolidColorBrush x:Key="BgPrimary" Color="#0E1015"/>
-        <SolidColorBrush x:Key="BgSecondary" Color="#151820"/>
-        <SolidColorBrush x:Key="BgCard" Color="#1B1F2A"/>
-        <SolidColorBrush x:Key="BgCardHover" Color="#232836"/>
-        <SolidColorBrush x:Key="BorderSubtle" Color="#2A3040"/>
-        <SolidColorBrush x:Key="TextPrimary" Color="#F3F4F6"/>
-        <SolidColorBrush x:Key="TextMuted" Color="#9CA3AF"/>
-        <SolidColorBrush x:Key="AccentGold" Color="#F59E0B"/>
-        <SolidColorBrush x:Key="AccentRed" Color="#EF4444"/>
+        <!-- Yön A: Stüdyo Kurgusu (#111112 grafit + #E86E1C MedalLite turuncusu) -->
+        <SolidColorBrush x:Key="BgCanvas" Color="#111112"/>
+        <SolidColorBrush x:Key="BgRail" Color="#171719"/>
+        <SolidColorBrush x:Key="BgElevated" Color="#1E1E21"/>
+        <SolidColorBrush x:Key="BgSelected" Color="#26262A"/>
+        <SolidColorBrush x:Key="BorderSubtle" Color="#2A2A2E"/>
+        <SolidColorBrush x:Key="BorderStrong" Color="#3A3A40"/>
+        <SolidColorBrush x:Key="TextPrimary" Color="#EBEBEB"/>
+        <SolidColorBrush x:Key="TextMuted" Color="#8E8E93"/>
+        <SolidColorBrush x:Key="TextDim" Color="#636368"/>
+        <SolidColorBrush x:Key="AccentOrange" Color="#E86E1C"/>
+        <SolidColorBrush x:Key="AccentOrangeHover" Color="#F28336"/>
+        <SolidColorBrush x:Key="AccentOrangeInk" Color="#111112"/>
+        <SolidColorBrush x:Key="DangerText" Color="#E87870"/>
+        <SolidColorBrush x:Key="DangerBorder" Color="#4A2826"/>
+        <SolidColorBrush x:Key="DangerHoverBg" Color="#2B1A19"/>
+
+        <!-- Geriye dönük uyumluluk için eski fırça anahtarları -->
+        <SolidColorBrush x:Key="BgPrimary" Color="#111112"/>
+        <SolidColorBrush x:Key="BgSecondary" Color="#171719"/>
+        <SolidColorBrush x:Key="BgCard" Color="#1E1E21"/>
+        <SolidColorBrush x:Key="BgCardHover" Color="#26262A"/>
+        <SolidColorBrush x:Key="AccentGold" Color="#E86E1C"/>
+        <SolidColorBrush x:Key="AccentRed" Color="#D9534F"/>
         <SolidColorBrush x:Key="AccentGreen" Color="#22C55E"/>
 
-        <!-- Modern Koyu Buton -->
+        <!-- Standart Teknik Buton (2px köşe, gölgesiz) -->
         <Style x:Key="DarkButton" TargetType="Button">
-            <Setter Property="Background" Value="#222736"/>
-            <Setter Property="Foreground" Value="#F3F4F6"/>
-            <Setter Property="BorderBrush" Value="#2F364A"/>
+            <Setter Property="Background" Value="#1E1E21"/>
+            <Setter Property="Foreground" Value="#EBEBEB"/>
+            <Setter Property="BorderBrush" Value="#3A3A40"/>
             <Setter Property="BorderThickness" Value="1"/>
-            <Setter Property="Padding" Value="12,6"/>
+            <Setter Property="Padding" Value="10,0"/>
+            <Setter Property="Height" Value="28"/>
             <Setter Property="Cursor" Value="Hand"/>
-            <Setter Property="FontSize" Value="13"/>
+            <Setter Property="FontFamily" Value="Segoe UI Variable Text, Segoe UI"/>
+            <Setter Property="FontSize" Value="12"/>
+            <Setter Property="FontWeight" Value="Medium"/>
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="Button">
@@ -32,16 +49,16 @@
                                 Background="{TemplateBinding Background}"
                                 BorderBrush="{TemplateBinding BorderBrush}"
                                 BorderThickness="{TemplateBinding BorderThickness}"
-                                CornerRadius="6"
+                                CornerRadius="2"
                                 Padding="{TemplateBinding Padding}">
                             <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
                         </Border>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsMouseOver" Value="True">
-                                <Setter TargetName="border" Property="Background" Value="#2D3448"/>
+                                <Setter TargetName="border" Property="Background" Value="#29292D"/>
                             </Trigger>
                             <Trigger Property="IsPressed" Value="True">
-                                <Setter TargetName="border" Property="Background" Value="#37405A"/>
+                                <Setter TargetName="border" Property="Background" Value="#323237"/>
                             </Trigger>
                             <Trigger Property="IsEnabled" Value="False">
                                 <Setter TargetName="border" Property="Opacity" Value="0.45"/>
@@ -52,11 +69,11 @@
             </Setter>
         </Style>
 
-        <!-- Vurgulu Altın Buton -->
+        <!-- Birincil Vurgulu Turuncu Buton -->
         <Style x:Key="AccentButton" TargetType="Button" BasedOn="{StaticResource DarkButton}">
-            <Setter Property="Background" Value="#F59E0B"/>
-            <Setter Property="Foreground" Value="#111318"/>
-            <Setter Property="BorderBrush" Value="#F59E0B"/>
+            <Setter Property="Background" Value="#E86E1C"/>
+            <Setter Property="Foreground" Value="#111112"/>
+            <Setter Property="BorderBrush" Value="#E86E1C"/>
             <Setter Property="FontWeight" Value="SemiBold"/>
             <Setter Property="Template">
                 <Setter.Value>
@@ -65,16 +82,21 @@
                                 Background="{TemplateBinding Background}"
                                 BorderBrush="{TemplateBinding BorderBrush}"
                                 BorderThickness="1"
-                                CornerRadius="6"
+                                CornerRadius="2"
                                 Padding="{TemplateBinding Padding}">
                             <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
                         </Border>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsMouseOver" Value="True">
-                                <Setter TargetName="border" Property="Background" Value="#FBBF24"/>
+                                <Setter TargetName="border" Property="Background" Value="#F28336"/>
+                                <Setter TargetName="border" Property="BorderBrush" Value="#F28336"/>
                             </Trigger>
                             <Trigger Property="IsPressed" Value="True">
-                                <Setter TargetName="border" Property="Background" Value="#D97706"/>
+                                <Setter TargetName="border" Property="Background" Value="#CC5F16"/>
+                                <Setter TargetName="border" Property="BorderBrush" Value="#CC5F16"/>
+                            </Trigger>
+                            <Trigger Property="IsEnabled" Value="False">
+                                <Setter TargetName="border" Property="Opacity" Value="0.45"/>
                             </Trigger>
                         </ControlTemplate.Triggers>
                     </ControlTemplate>
@@ -82,31 +104,92 @@
             </Setter>
         </Style>
 
-        <!-- Filtre Sekme Butonu -->
-        <Style x:Key="FilterButton" TargetType="RadioButton">
+        <!-- Sessiz / Ghost Buton -->
+        <Style x:Key="GhostButton" TargetType="Button" BasedOn="{StaticResource DarkButton}">
             <Setter Property="Background" Value="Transparent"/>
-            <Setter Property="Foreground" Value="#9CA3AF"/>
-            <Setter Property="Padding" Value="10,6"/>
-            <Setter Property="Margin" Value="0,0,6,0"/>
-            <Setter Property="Cursor" Value="Hand"/>
-            <Setter Property="FontSize" Value="12.5"/>
+            <Setter Property="BorderBrush" Value="Transparent"/>
+            <Setter Property="Foreground" Value="#8E8E93"/>
+            <Setter Property="Padding" Value="8,0"/>
             <Setter Property="Template">
                 <Setter.Value>
-                    <ControlTemplate TargetType="RadioButton">
+                    <ControlTemplate TargetType="Button">
                         <Border x:Name="border"
                                 Background="{TemplateBinding Background}"
-                                CornerRadius="6"
+                                BorderBrush="{TemplateBinding BorderBrush}"
+                                BorderThickness="1"
+                                CornerRadius="2"
                                 Padding="{TemplateBinding Padding}">
                             <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
                         </Border>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsMouseOver" Value="True">
-                                <Setter TargetName="border" Property="Background" Value="#1E2330"/>
-                                <Setter Property="Foreground" Value="#F3F4F6"/>
+                                <Setter TargetName="border" Property="Background" Value="#1E1E21"/>
+                                <Setter Property="Foreground" Value="#EBEBEB"/>
+                            </Trigger>
+                            <Trigger Property="IsPressed" Value="True">
+                                <Setter TargetName="border" Property="Background" Value="#26262A"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <!-- Yıkıcı Aksiyon (Sil) Butonu -->
+        <Style x:Key="DangerButton" TargetType="Button" BasedOn="{StaticResource DarkButton}">
+            <Setter Property="Background" Value="Transparent"/>
+            <Setter Property="Foreground" Value="#E87870"/>
+            <Setter Property="BorderBrush" Value="#4A2826"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="border"
+                                Background="{TemplateBinding Background}"
+                                BorderBrush="{TemplateBinding BorderBrush}"
+                                BorderThickness="1"
+                                CornerRadius="2"
+                                Padding="{TemplateBinding Padding}">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="border" Property="Background" Value="#2B1A19"/>
+                            </Trigger>
+                            <Trigger Property="IsPressed" Value="True">
+                                <Setter TargetName="border" Property="Background" Value="#3A201E"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <!-- Alt Çizgili Filtre Sekme Butonu -->
+        <Style x:Key="FilterButton" TargetType="RadioButton">
+            <Setter Property="Background" Value="Transparent"/>
+            <Setter Property="Foreground" Value="#8E8E93"/>
+            <Setter Property="Padding" Value="10,9,10,8"/>
+            <Setter Property="Margin" Value="0,0,2,0"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="FontFamily" Value="Segoe UI Variable Text, Segoe UI"/>
+            <Setter Property="FontSize" Value="12"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="RadioButton">
+                        <Border x:Name="border"
+                                Background="Transparent"
+                                BorderBrush="Transparent"
+                                BorderThickness="0,0,0,2"
+                                Padding="{TemplateBinding Padding}">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter Property="Foreground" Value="#EBEBEB"/>
                             </Trigger>
                             <Trigger Property="IsChecked" Value="True">
-                                <Setter TargetName="border" Property="Background" Value="#F59E0B"/>
-                                <Setter Property="Foreground" Value="#111318"/>
+                                <Setter TargetName="border" Property="BorderBrush" Value="#E86E1C"/>
+                                <Setter Property="Foreground" Value="#EBEBEB"/>
                                 <Setter Property="FontWeight" Value="SemiBold"/>
                             </Trigger>
                         </ControlTemplate.Triggers>

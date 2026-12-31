@@ -228,15 +228,15 @@ public partial class MainWindow : Window
     {
         if (isRecording)
         {
-            StatusDot.Fill = new SolidColorBrush(System.Windows.Media.Color.FromRgb(0xEF, 0x44, 0x44));
-            StatusText.Text = $"Kayıtta ({_config.Resolution} {_config.FrameRate} FPS)";
-            BtnToggleRecord.Content = "■ Kaydı Durdur";
+            StatusDot.Fill = new SolidColorBrush(System.Windows.Media.Color.FromRgb(0xE8, 0x6E, 0x1C));
+            StatusText.Text = $"Kayıtta  {_config.Resolution} {_config.FrameRate} FPS";
+            BtnToggleRecord.Content = "Kaydı Durdur";
         }
         else
         {
-            StatusDot.Fill = new SolidColorBrush(System.Windows.Media.Color.FromRgb(0x9C, 0xA3, 0xAF));
+            StatusDot.Fill = new SolidColorBrush(System.Windows.Media.Color.FromRgb(0x63, 0x63, 0x68));
             StatusText.Text = "Durduruldu";
-            BtnToggleRecord.Content = "● Kaydı Başlat";
+            BtnToggleRecord.Content = "Kaydı Başlat";
         }
     }
 
@@ -586,24 +586,26 @@ public partial class MainWindow : Window
         var dialog = new Window
         {
             Title = "Yeniden Adlandır",
-            Width = 380,
-            Height = 155,
+            Width = 400,
+            Height = 160,
             WindowStartupLocation = WindowStartupLocation.CenterOwner,
             Owner = this,
             ResizeMode = ResizeMode.NoResize,
-            Background = new SolidColorBrush(System.Windows.Media.Color.FromRgb(0x15, 0x18, 0x20)),
-            Foreground = System.Windows.Media.Brushes.White
+            Background = new SolidColorBrush(System.Windows.Media.Color.FromRgb(0x11, 0x11, 0x12)),
+            Foreground = new SolidColorBrush(System.Windows.Media.Color.FromRgb(0xEB, 0xEB, 0xEB))
         };
 
         var panel = new StackPanel { Margin = new Thickness(16) };
-        panel.Children.Add(new TextBlock { Text = "Yeni ad:", Margin = new Thickness(0, 0, 0, 6) });
+        panel.Children.Add(new TextBlock { Text = "Yeni ad", Foreground = new SolidColorBrush(System.Windows.Media.Color.FromRgb(0xCF, 0xCF, 0xD4)), Margin = new Thickness(0, 0, 0, 6) });
         var tb = new System.Windows.Controls.TextBox
         {
             Text = currentName,
+            Height = 30,
             Padding = new Thickness(8, 5, 8, 5),
-            Background = new SolidColorBrush(System.Windows.Media.Color.FromRgb(0x1B, 0x1F, 0x2A)),
-            Foreground = System.Windows.Media.Brushes.White,
-            BorderBrush = new SolidColorBrush(System.Windows.Media.Color.FromRgb(0x2F, 0x36, 0x4A))
+            Background = new SolidColorBrush(System.Windows.Media.Color.FromRgb(0x17, 0x17, 0x19)),
+            Foreground = new SolidColorBrush(System.Windows.Media.Color.FromRgb(0xEB, 0xEB, 0xEB)),
+            BorderBrush = new SolidColorBrush(System.Windows.Media.Color.FromRgb(0xE8, 0x6E, 0x1C)),
+            CaretBrush = new SolidColorBrush(System.Windows.Media.Color.FromRgb(0xE8, 0x6E, 0x1C))
         };
         tb.SelectAll();
         panel.Children.Add(tb);
