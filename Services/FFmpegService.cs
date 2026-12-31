@@ -20,6 +20,9 @@ public sealed class FFmpegService : IDisposable
     private readonly object _lock = new();
     private bool _isSaving;
     private bool _timerPeriodActive;
+    private bool _stopRequested;
+    private int _autoRestartCount;
+    private const int MaxAutoRestarts = 5;
     private string _lastError = string.Empty;
 
     public bool IsRecording
@@ -120,6 +123,7 @@ public sealed class FFmpegService : IDisposable
             CleanBuffer();
             StopWgc();
             StopWasapi();
+            _stopRequested = false;
 
             var args = BuildRecorderArguments(out var skippedWarning, out var newWgc, out var newWasapi);
             _wgcCapture = newWgc;
@@ -204,9 +208,13 @@ public sealed class FFmpegService : IDisposable
 
                 proc.Exited += (_, _) =>
                 {
+                    string tail;
                     lock (errTail)
-                        DiagLog.Write($"FFMPEG KAPANDI {string.Join(" | ", errTail)}");
+                        tail = string.Join(" | ", errTail);
+                    DiagLog.Write($"FFMPEG KAPANDI {tail}");
+
                     string? errorToShow = null;
+                    bool shouldAutoRestart = false;
                     lock (_lock)
                     {
                         if (ReferenceEquals(_recorderProcess, proc))
@@ -215,19 +223,39 @@ public sealed class FFmpegService : IDisposable
                             DisableHighResTimer();
                             StopWgc();
                             StopWasapi();
-                            string tail;
-                            lock (errTail)
-                                tail = string.Join(" | ", errTail);
                             if (!string.IsNullOrWhiteSpace(tail))
                             {
                                 _lastError = tail;
                                 errorToShow = tail;
                             }
+
+                            // Ekran kilidi, alt-tab veya çözünürlük değişiminde ddagrab koparsa otomatik yeniden başlat
+                            if (!_stopRequested &&
+                                _autoRestartCount < MaxAutoRestarts &&
+                                (tail.Contains("887a0026", StringComparison.OrdinalIgnoreCase) ||
+                                 tail.Contains("AcquireNextFrame", StringComparison.OrdinalIgnoreCase)))
+                            {
+                                _autoRestartCount++;
+                                shouldAutoRestart = true;
+                            }
                         }
                     }
+
                     RecordingStateChanged?.Invoke(false);
-                    if (!string.IsNullOrWhiteSpace(errorToShow))
+                    if (shouldAutoRestart)
+                    {
+                        DiagLog.Write($"FFMPEG AUTO-RESTART deneme={_autoRestartCount}/{MaxAutoRestarts}");
+                        StatusMessage?.Invoke("Yakalama koptu, kayıt otomatik yeniden başlatılıyor...");
+                        _ = Task.Delay(2000).ContinueWith(_ =>
+                        {
+                            if (!_stopRequested)
+                                StartRecording();
+                        });
+                    }
+                    else if (!string.IsNullOrWhiteSpace(errorToShow))
+                    {
                         StatusMessage?.Invoke($"Kayıt hatası: {errorToShow}");
+                    }
                 };
 
                 if (!proc.Start())
@@ -252,6 +280,7 @@ public sealed class FFmpegService : IDisposable
                 AttachToKillOnCloseJob(proc);
                 _recorderProcess = proc;
                 _lastError = string.Empty;
+                _autoRestartCount = 0;
                 RecordingStateChanged?.Invoke(true);
                 var engineLabel = _wgcCapture != null ? "WGC + NVENC" : "DXGI + NVENC";
                 var status = $"Arka plan kaydı aktif ({_config.Resolution} {_config.FrameRate} FPS • {engineLabel}).";
@@ -539,6 +568,7 @@ public sealed class FFmpegService : IDisposable
         Process? proc;
         lock (_lock)
         {
+            _stopRequested = true;
             proc = _recorderProcess;
             _recorderProcess = null;
             DisableHighResTimer();
@@ -605,6 +635,7 @@ public sealed class FFmpegService : IDisposable
         }
 
         string? concatListPath = null;
+        string? savedOutputFile = null;
         try
         {
             EnsureDirectories();
@@ -620,6 +651,7 @@ public sealed class FFmpegService : IDisposable
 
             if (allSegments.Count == 0)
             {
+                DiagLog.Write($"KLIP BASARISIZ: tamponda segment yok (dir={SessionBufferDir})");
                 StatusMessage?.Invoke("Tamponda henüz klip verisi yok. Kaydın açık olduğundan emin olun.");
                 return null;
             }
@@ -630,7 +662,10 @@ public sealed class FFmpegService : IDisposable
 
             var selected = allSegments.TakeLast(neededCount).ToList();
             if (selected.Count == 0)
+            {
+                DiagLog.Write("KLIP BASARISIZ: secilen segment listesi bos");
                 return null;
+            }
 
             var timestamp = DateTime.Now.ToString("yyyy-MM-dd_HH-mm-ss");
             var outputFile = Path.Combine(_config.OutputDirectory, $"Klip_{timestamp}.mp4");
@@ -645,19 +680,18 @@ public sealed class FFmpegService : IDisposable
             var ok = await RunFfmpegOnceAsync(args, 30000);
             if (!ok || !File.Exists(outputFile))
             {
+                DiagLog.Write($"KLIP BASARISIZ: ffmpeg concat hata (out={Path.GetFileName(outputFile)})");
                 StatusMessage?.Invoke("Klip birleştirme başarısız oldu.");
                 return null;
             }
 
-            // Önizleme küçük resmi oluştur
-            await GenerateThumbnailAsync(outputFile);
-
-            DiagLog.Write($"KLIP {Path.GetFileName(outputFile)}");
+            savedOutputFile = outputFile;
+            DiagLog.Write($"KLIP {Path.GetFileName(outputFile)} (seg={selected.Count})");
             StatusMessage?.Invoke($"Klip kaydedildi: {Path.GetFileName(outputFile)}");
-            return outputFile;
         }
         catch (Exception ex)
         {
+            DiagLog.Write($"KLIP HATA: {ex.Message}");
             StatusMessage?.Invoke($"Klip kaydedilirken hata: {ex.Message}");
             return null;
         }
@@ -670,6 +704,12 @@ public sealed class FFmpegService : IDisposable
             lock (_lock)
                 _isSaving = false;
         }
+
+        // Küçük resmi kilit dışındayken üret ki ardışık F8 basımları bloke olmasın
+        if (savedOutputFile != null)
+            await GenerateThumbnailAsync(savedOutputFile);
+
+        return savedOutputFile;
     }
 
     public async Task GenerateThumbnailAsync(string videoPath)
@@ -707,11 +747,13 @@ public sealed class FFmpegService : IDisposable
             }
             bmp.Save(outputFile, ImageFormat.Png);
 
+            DiagLog.Write($"SS {Path.GetFileName(outputFile)} ({bounds.Width}x{bounds.Height})");
             StatusMessage?.Invoke($"Ekran görüntüsü alındı: {Path.GetFileName(outputFile)}");
             return outputFile;
         }
         catch (Exception ex)
         {
+            DiagLog.Write($"SS HATA: {ex.Message}");
             StatusMessage?.Invoke($"Ekran görüntüsü alınamadı: {ex.Message}");
             return null;
         }
@@ -737,11 +779,14 @@ public sealed class FFmpegService : IDisposable
         try
         {
             await proc.WaitForExitAsync(cts.Token).ConfigureAwait(false);
-            await stderrTask.ConfigureAwait(false);
+            var stderr = await stderrTask.ConfigureAwait(false);
+            if (proc.ExitCode != 0 && !string.IsNullOrWhiteSpace(stderr))
+                DiagLog.Write($"FFMPEG ONCE ERR code={proc.ExitCode}: {stderr.Trim()}");
             return proc.ExitCode == 0;
         }
         catch (OperationCanceledException)
         {
+            DiagLog.Write($"FFMPEG ONCE TIMEOUT ({timeoutMs}ms)");
             try { proc.Kill(true); } catch { }
             return false;
         }
