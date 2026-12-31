@@ -1,0 +1,430 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>MedalLite Audio — Android Ekranları (Yön A)</title>
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+  :root {
+    --bg-canvas: #111112;
+    --bg-rail: #171719;
+    --bg-elevated: #1E1E21;
+    --border: #2A2A2E;
+    --border-strong: #3A3A40;
+    --text: #EBEBEB;
+    --text-muted: #8E8E93;
+    --text-dim: #636368;
+    --accent: #E86E1C;
+    --accent-ink: #111112;
+    --font-ui: "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
+    --font-mono: "Cascadia Mono", "Consolas", ui-monospace, monospace;
+  }
+  body {
+    background: #0B0B0C;
+    color: var(--text);
+    font-family: var(--font-ui);
+    font-size: 13px;
+    line-height: 1.4;
+    padding: 28px;
+    -webkit-font-smoothing: antialiased;
+  }
+  .row-phones {
+    display: flex;
+    gap: 28px;
+    justify-content: center;
+    align-items: flex-start;
+    max-width: 1220px;
+    margin: 0 auto;
+  }
+  .col-label {
+    font-family: var(--font-mono);
+    font-size: 11px;
+    color: var(--text-muted);
+    margin-bottom: 8px;
+  }
+  .phone {
+    width: 340px;
+    min-height: 650px;
+    background: var(--bg-canvas);
+    border: 1px solid var(--border-strong);
+    display: flex;
+    flex-direction: column;
+  }
+  .ph-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 12px 14px;
+    background: var(--bg-rail);
+    border-bottom: 1px solid var(--border);
+  }
+  .ph-title {
+    font-size: 15px;
+    font-weight: 600;
+  }
+  .ph-head-btns { display: flex; gap: 6px; }
+  .btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 5px;
+    height: 30px;
+    padding: 0 10px;
+    border: 1px solid var(--border-strong);
+    border-radius: 2px;
+    background: var(--bg-elevated);
+    color: var(--text);
+    font-size: 12px;
+    font-weight: 500;
+  }
+  .btn-primary {
+    background: var(--accent);
+    border-color: var(--accent);
+    color: var(--accent-ink);
+    font-weight: 600;
+  }
+  .ph-section {
+    padding: 12px 14px;
+    border-bottom: 1px solid var(--border);
+  }
+  .status-line {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 14px;
+    font-weight: 600;
+  }
+  .dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: var(--accent);
+  }
+  .meta-line {
+    margin-top: 4px;
+    font-size: 11.5px;
+    color: var(--text-muted);
+    font-variant-numeric: tabular-nums;
+  }
+  .two-btns {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+    margin-top: 10px;
+  }
+  .opt-label {
+    font-size: 11px;
+    color: var(--text-muted);
+    margin-bottom: 5px;
+    margin-top: 8px;
+  }
+  .opt-label:first-child { margin-top: 0; }
+  .seg {
+    display: flex;
+    border: 1px solid var(--border-strong);
+    border-radius: 2px;
+    overflow: hidden;
+  }
+  .seg span {
+    flex: 1;
+    text-align: center;
+    padding: 5px 4px;
+    font-size: 11.5px;
+    color: var(--text-muted);
+    background: var(--bg-rail);
+    border-right: 1px solid var(--border);
+  }
+  .seg span:last-child { border-right: none; }
+  .seg span.on {
+    background: var(--accent);
+    color: var(--accent-ink);
+    font-weight: 600;
+  }
+  .tabs {
+    display: flex;
+    border-bottom: 1px solid var(--border);
+    padding: 0 10px;
+    gap: 4px;
+    background: var(--bg-rail);
+  }
+  .tab {
+    padding: 8px 10px;
+    font-size: 12px;
+    color: var(--text-muted);
+    border-bottom: 2px solid transparent;
+    margin-bottom: -1px;
+  }
+  .tab.on {
+    color: var(--text);
+    font-weight: 500;
+    border-bottom-color: var(--accent);
+  }
+  .clip-row {
+    padding: 10px 14px;
+    border-bottom: 1px solid var(--border);
+  }
+  .clip-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+  }
+  .clip-name {
+    font-size: 12.5px;
+    font-weight: 500;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .badge {
+    font-family: var(--font-mono);
+    font-size: 9.5px;
+    padding: 1px 5px;
+    border: 1px solid var(--border-strong);
+    color: var(--text-muted);
+  }
+  .clip-actions {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-top: 8px;
+    font-size: 11.5px;
+    color: var(--text-muted);
+  }
+  .icon-row {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+  }
+
+  /* Dialog & PC sekmesi */
+  .dialog-box {
+    margin: 14px;
+    background: var(--bg-rail);
+    border: 1px solid var(--border-strong);
+  }
+  .dlg-head {
+    padding: 11px 14px;
+    border-bottom: 1px solid var(--border);
+    font-weight: 600;
+    font-size: 13.5px;
+  }
+  .dlg-body {
+    padding: 12px 14px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+  .fld-label { font-size: 11px; color: var(--text-muted); }
+  .fld {
+    height: 30px;
+    padding: 0 8px;
+    background: var(--bg-canvas);
+    border: 1px solid var(--border-strong);
+    border-radius: 2px;
+    display: flex;
+    align-items: center;
+    font-family: var(--font-mono);
+    font-size: 12px;
+    color: var(--text);
+  }
+  .dlg-foot {
+    display: flex;
+    justify-content: flex-end;
+    gap: 6px;
+    padding: 10px 14px;
+    border-top: 1px solid var(--border);
+  }
+  .empty-box {
+    padding: 28px 18px;
+    text-align: center;
+    color: var(--text-muted);
+    font-size: 12px;
+  }
+  .img-preview {
+    height: 150px;
+    margin: 12px 14px;
+    background: #080809;
+    border: 1px solid var(--border);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: var(--text-dim);
+    font-family: var(--font-mono);
+    font-size: 11px;
+  }
+</style>
+</head>
+<body>
+  <div class="row-phones">
+    <!-- 1. Ana Ekran -->
+    <div>
+      <div class="col-label">activity_main.xml — Dinleniyor</div>
+      <div class="phone">
+        <div class="ph-head">
+          <div class="ph-title">MedalLite Audio</div>
+          <div class="ph-head-btns">
+            <span class="btn">PC</span>
+            <span class="btn" style="color:var(--accent);">Bixby</span>
+          </div>
+        </div>
+
+        <div class="ph-section">
+          <div class="status-line"><span class="dot"></span><span>Dinleniyor</span></div>
+          <div class="meta-line">Tampon: 30 / 30 sn · Orta · M4A</div>
+          <div class="two-btns">
+            <span class="btn btn-primary" style="height:36px;">Durdur</span>
+            <span class="btn" style="height:36px;">Klip Al</span>
+          </div>
+        </div>
+
+        <div class="ph-section">
+          <div class="opt-label">Klip süresi</div>
+          <div class="seg"><span>15 sn</span><span class="on">30 sn</span><span>60 sn</span><span>120 sn</span></div>
+          <div class="opt-label">Ses kalitesi</div>
+          <div class="seg"><span>Düşük</span><span class="on">Orta</span><span>Yüksek</span></div>
+          <div class="opt-label">Dosya formatı</div>
+          <div class="seg"><span class="on">M4A (Küçük)</span><span>WAV (Anında)</span></div>
+        </div>
+
+        <div class="tabs">
+          <span class="tab on">Tümü</span>
+          <span class="tab">Favoriler</span>
+          <span class="tab">PC</span>
+        </div>
+
+        <div class="clip-row">
+          <div class="clip-top">
+            <div class="clip-name">Ses_2026-12-30_18-55-08</div>
+            <span class="badge">M4A</span>
+          </div>
+          <div class="meta-line">30.12.2026 18:55 · 00:30</div>
+          <div class="clip-actions">
+            <span class="btn" style="height:26px;padding:0 8px;">
+              <svg width="10" height="10" viewBox="0 0 16 16" fill="currentColor"><path d="M4 3l9 5-9 5z"/></svg>
+              Dinle
+            </span>
+            <div class="icon-row">
+              <svg width="13" height="13" viewBox="0 0 16 16" fill="#E86E1C"><path d="M8 1.6l1.9 4 4.4.6-3.2 3.1.8 4.4L8 11.6l-3.9 2.1.8-4.4L1.7 6.2l4.4-.6z"/></svg>
+              <span>PC'ye</span>
+              <span>Adlandır</span>
+              <span style="color:#E87870;">Sil</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="clip-row">
+          <div class="clip-top">
+            <div class="clip-name">Ses_2026-12-30_18-48-02</div>
+            <span class="badge">WAV</span>
+          </div>
+          <div class="meta-line">30.12.2026 18:48 · 00:15</div>
+          <div class="clip-actions">
+            <span class="btn" style="height:26px;padding:0 8px;">
+              <svg width="10" height="10" viewBox="0 0 16 16" fill="currentColor"><path d="M4 3l9 5-9 5z"/></svg>
+              Dinle
+            </span>
+            <div class="icon-row">
+              <svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3"><path d="M8 1.9l1.8 3.7 4 .6-2.9 2.8.7 4-3.6-1.9-3.6 1.9.7-4L2.2 6.2l4-.6z"/></svg>
+              <span>PC'ye</span>
+              <span>Adlandır</span>
+              <span style="color:#E87870;">Sil</span>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- 2. PC Bağlantı Dialogu -->
+    <div>
+      <div class="col-label">dialog_pc_sync.xml — Yerel Ağ Bağlantısı</div>
+      <div class="phone">
+        <div class="ph-head">
+          <div class="ph-title">MedalLite Audio</div>
+          <span class="btn">PC</span>
+        </div>
+
+        <div class="dialog-box">
+          <div class="dlg-head">PC Yerel Ağ Bağlantısı</div>
+          <div class="dlg-body">
+            <div>
+              <div class="fld-label">PC IP Adresi</div>
+              <div class="fld">192.168.1.103</div>
+            </div>
+            <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
+              <div>
+                <div class="fld-label">Port</div>
+                <div class="fld">8765</div>
+              </div>
+              <div>
+                <div class="fld-label">PIN</div>
+                <div class="fld">••••••</div>
+              </div>
+            </div>
+            <div style="font-size:11.5px;color:#CFCFD4;margin-top:4px;">☐ Yeni ses klibi alınca PC'ye otomatik gönder</div>
+            <div style="font-size:11px;color:var(--text-muted);">Bağlantı başarılı (MedalLite v2.2.1)</div>
+          </div>
+          <div class="dlg-foot">
+            <span class="btn">Test Et</span>
+            <span class="btn">İptal</span>
+            <span class="btn btn-primary">Kaydet</span>
+          </div>
+        </div>
+
+        <div class="ph-section" style="border-top:1px solid var(--border);margin-top:auto;">
+          <div class="opt-label">Uygulama içi PNG/JPG görüntüleyici</div>
+          <div class="img-preview">PC ekran görüntüsü burada açılır</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- 3. PC Sekmesi + Boş / Hata -->
+    <div>
+      <div class="col-label">PC Sekmesi ve Boş / Hata Durumları</div>
+      <div class="phone">
+        <div class="ph-head">
+          <div class="ph-title">MedalLite Audio</div>
+          <span class="btn">PC</span>
+        </div>
+
+        <div class="tabs">
+          <span class="tab">Tümü</span>
+          <span class="tab">Favoriler</span>
+          <span class="tab on">PC</span>
+        </div>
+
+        <div class="clip-row">
+          <div class="clip-top">
+            <div class="clip-name">Klip_2026-12-30_19-40-12</div>
+            <span class="badge">MP4</span>
+          </div>
+          <div class="meta-line">30.12.2026 19:40 · Video akışı</div>
+          <div class="clip-actions">
+            <span class="btn btn-primary" style="height:26px;padding:0 10px;">İzle</span>
+          </div>
+        </div>
+
+        <div class="clip-row">
+          <div class="clip-top">
+            <div class="clip-name">SS_2026-12-30_19-12-04</div>
+            <span class="badge">PNG</span>
+          </div>
+          <div class="meta-line">30.12.2026 19:12 · Uygulama içi aç</div>
+          <div class="clip-actions">
+            <span class="btn" style="height:26px;padding:0 10px;">Aç</span>
+          </div>
+        </div>
+
+        <div class="empty-box" style="border-bottom:1px solid var(--border);">
+          Önce sağ üstteki "PC" butonundan IP ve PIN bilgisini girin.
+        </div>
+
+        <div class="empty-box" style="color:#F08A84;background:#1E1313;">
+          PC'ye bağlanılamadı: failed to connect to 192.168.1.103:8765
+        </div>
+      </div>
+    </div>
+  </div>
+</body>
+</html>
