@@ -15,10 +15,6 @@ public sealed class WasapiLoopbackService : IDisposable
 
     private readonly string _pipeName;
     private readonly NamedPipeServerStream _pipeServer;
-    private readonly string _desktopPipeName;
-    private readonly NamedPipeServerStream? _desktopPipeServer;
-    private readonly string _micPipeName;
-    private readonly NamedPipeServerStream? _micPipeServer;
     private readonly CancellationTokenSource _cts = new();
     private readonly Task _pumpTask;
 
@@ -41,13 +37,11 @@ public sealed class WasapiLoopbackService : IDisposable
     private bool _disposed;
 
     public string PipePath => $@"\\.\pipe\{_pipeName}";
-    public string DesktopPipePath => $@"\\.\pipe\{_desktopPipeName}";
-    public string MicPipePath => $@"\\.\pipe\{_micPipeName}";
     public int SampleRate => TargetSampleRate;
-    public int Channels => TargetChannels;
+    public int Channels => IsMultiTrack ? 6 : TargetChannels;
     public bool DesktopActive { get; private set; }
     public bool MicActive { get; private set; }
-    public bool IsMultiTrack => _desktopPipeServer != null && _micPipeServer != null;
+    public bool IsMultiTrack { get; private set; }
     public string? WarningMessage { get; private set; }
 
     public WasapiLoopbackService(bool recordDesktop, bool recordMic, string? micDeviceName = null)
@@ -57,8 +51,6 @@ public sealed class WasapiLoopbackService : IDisposable
         _micDeviceName = micDeviceName;
 
         _pipeName = $"MedalLiteAudio_{Guid.NewGuid():N}";
-        _desktopPipeName = $"MedalLiteDesktop_{Guid.NewGuid():N}";
-        _micPipeName = $"MedalLiteMic_{Guid.NewGuid():N}";
         _pipeServer = new NamedPipeServerStream(
             _pipeName,
             PipeDirection.Out,
@@ -66,7 +58,7 @@ public sealed class WasapiLoopbackService : IDisposable
             PipeTransmissionMode.Byte,
             PipeOptions.Asynchronous,
             0,
-            262144);
+            524288);
 
         var warnings = new List<string>();
 
@@ -106,14 +98,9 @@ public sealed class WasapiLoopbackService : IDisposable
         if (warnings.Count > 0)
             WarningMessage = $"({string.Join(", ", warnings)} - atlandı)";
 
-        // Hem masaüstü hem mikrofon aktifse DaVinci Resolve için 3 ayrı kanal (Mix + Dış Sesler + Mikrofon) aç
-        if (DesktopActive && MicActive)
-        {
-            _desktopPipeServer = new NamedPipeServerStream(
-                _desktopPipeName, PipeDirection.Out, 1, PipeTransmissionMode.Byte, PipeOptions.Asynchronous, 0, 262144);
-            _micPipeServer = new NamedPipeServerStream(
-                _micPipeName, PipeDirection.Out, 1, PipeTransmissionMode.Byte, PipeOptions.Asynchronous, 0, 262144);
-        }
+        // Hem masaüstü hem mikrofon aktifse deadlock riskini önlemek için tek 6-kanallı pipe gönder:
+        // ch 0,1 = Mix | ch 2,3 = Dış Sesler (Desktop) | ch 4,5 = Mikrofon
+        IsMultiTrack = DesktopActive && MicActive;
 
         _pumpTask = Task.Run(RunPumpAsync);
     }
@@ -174,10 +161,7 @@ public sealed class WasapiLoopbackService : IDisposable
     {
         try
         {
-            var connectTasks = new List<Task> { _pipeServer.WaitForConnectionAsync(_cts.Token) };
-            if (_desktopPipeServer != null) connectTasks.Add(_desktopPipeServer.WaitForConnectionAsync(_cts.Token));
-            if (_micPipeServer != null) connectTasks.Add(_micPipeServer.WaitForConnectionAsync(_cts.Token));
-            await Task.WhenAll(connectTasks).ConfigureAwait(false);
+            await _pipeServer.WaitForConnectionAsync(_cts.Token).ConfigureAwait(false);
             _connected = true;
 
             try { _desktopCapture?.StartRecording(); } catch { DesktopActive = false; }
@@ -188,11 +172,20 @@ public sealed class WasapiLoopbackService : IDisposable
 
             // Geçici karıştırma tamponları (maks 100 ms tek iterasyonda)
             const int maxBatchFrames = TargetSampleRate / 10;
+            var outChannels = Channels;
+            var outBytesPerFrame = outChannels * 2;
             var deskBuf = new float[maxBatchFrames * TargetChannels];
             var micBuf = new float[maxBatchFrames * TargetChannels];
-            var mixBytes = new byte[maxBatchFrames * BytesPerFrame];
-            var deskBytes = _desktopPipeServer != null ? new byte[maxBatchFrames * BytesPerFrame] : null;
-            var micBytes = _micPipeServer != null ? new byte[maxBatchFrames * BytesPerFrame] : null;
+            var outBytes = new byte[maxBatchFrames * outBytesPerFrame];
+
+            static void WriteS16(byte[] dst, int byteOffset, float sample)
+            {
+                if (sample > 1f) sample = 1f;
+                else if (sample < -1f) sample = -1f;
+                short s = (short)(sample * 32767f);
+                dst[byteOffset] = (byte)(s & 0xFF);
+                dst[byteOffset + 1] = (byte)((s >> 8) & 0xFF);
+            }
 
             while (!_cts.IsCancellationRequested && _pipeServer.IsConnected)
             {
@@ -203,7 +196,6 @@ public sealed class WasapiLoopbackService : IDisposable
                 {
                     int batchFrames = (int)Math.Min(deficit, maxBatchFrames);
                     int sampleCount = batchFrames * TargetChannels;
-                    int byteCount = batchFrames * BytesPerFrame;
 
                     // İki kanaldan da tam olarak batchFrames kadar örnek oku (yoksa 0.0f sessizlik doldur)
                     int deskRead = _desktopRing.ReadStereo(deskBuf, batchFrames);
@@ -214,43 +206,33 @@ public sealed class WasapiLoopbackService : IDisposable
                     if (micRead < sampleCount)
                         Array.Clear(micBuf, micRead, sampleCount - micRead);
 
-                    // Mix + ayrı Dış Sesler ve Mikrofon s16le stereo tamponlarını doldur
-                    for (int i = 0; i < sampleCount; i++)
+                    if (IsMultiTrack)
                     {
-                        float d = deskBuf[i];
-                        float m = micBuf[i];
-                        float mixed = d + m;
-                        if (mixed > 1f) mixed = 1f;
-                        else if (mixed < -1f) mixed = -1f;
-
-                        short sMix = (short)(mixed * 32767f);
-                        int byteIdx = i * 2;
-                        mixBytes[byteIdx] = (byte)(sMix & 0xFF);
-                        mixBytes[byteIdx + 1] = (byte)((sMix >> 8) & 0xFF);
-
-                        if (deskBytes != null)
+                        // 6-kanallı tek frame: [MixL, MixR, DeskL, DeskR, MicL, MicR]
+                        for (int f = 0; f < batchFrames; f++)
                         {
-                            float cd = d > 1f ? 1f : (d < -1f ? -1f : d);
-                            short sDesk = (short)(cd * 32767f);
-                            deskBytes[byteIdx] = (byte)(sDesk & 0xFF);
-                            deskBytes[byteIdx + 1] = (byte)((sDesk >> 8) & 0xFF);
-                        }
+                            int sIdx = f * 2;
+                            float dL = deskBuf[sIdx];
+                            float dR = deskBuf[sIdx + 1];
+                            float mL = micBuf[sIdx];
+                            float mR = micBuf[sIdx + 1];
 
-                        if (micBytes != null)
-                        {
-                            float cm = m > 1f ? 1f : (m < -1f ? -1f : m);
-                            short sMic = (short)(cm * 32767f);
-                            micBytes[byteIdx] = (byte)(sMic & 0xFF);
-                            micBytes[byteIdx + 1] = (byte)((sMic >> 8) & 0xFF);
+                            int bOff = f * 12;
+                            WriteS16(outBytes, bOff, dL + mL);
+                            WriteS16(outBytes, bOff + 2, dR + mR);
+                            WriteS16(outBytes, bOff + 4, dL);
+                            WriteS16(outBytes, bOff + 6, dR);
+                            WriteS16(outBytes, bOff + 8, mL);
+                            WriteS16(outBytes, bOff + 10, mR);
                         }
                     }
+                    else
+                    {
+                        for (int i = 0; i < sampleCount; i++)
+                            WriteS16(outBytes, i * 2, deskBuf[i] + micBuf[i]);
+                    }
 
-                    await _pipeServer.WriteAsync(mixBytes.AsMemory(0, byteCount), _cts.Token).ConfigureAwait(false);
-                    if (_desktopPipeServer != null && deskBytes != null && _desktopPipeServer.IsConnected)
-                        await _desktopPipeServer.WriteAsync(deskBytes.AsMemory(0, byteCount), _cts.Token).ConfigureAwait(false);
-                    if (_micPipeServer != null && micBytes != null && _micPipeServer.IsConnected)
-                        await _micPipeServer.WriteAsync(micBytes.AsMemory(0, byteCount), _cts.Token).ConfigureAwait(false);
-
+                    await _pipeServer.WriteAsync(outBytes.AsMemory(0, batchFrames * outBytesPerFrame), _cts.Token).ConfigureAwait(false);
                     framesSent += batchFrames;
                 }
 
@@ -368,8 +350,6 @@ public sealed class WasapiLoopbackService : IDisposable
         try { _micCapture?.StopRecording(); } catch { }
         try { _micCapture?.Dispose(); } catch { }
         try { _pipeServer.Dispose(); } catch { }
-        try { _desktopPipeServer?.Dispose(); } catch { }
-        try { _micPipeServer?.Dispose(); } catch { }
         try { _pumpTask.Wait(500); } catch { }
         _cts.Dispose();
     }
