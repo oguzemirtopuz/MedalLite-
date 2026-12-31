@@ -231,6 +231,8 @@ public sealed class FFmpegService : IDisposable
                 // -progress pipe:1 çıktısından saniyelik frame/dup/drop artışı ve speed okuma
                 long curFrame = 0, curDup = 0, curDrop = 0;
                 long prevFrame = 0, prevDup = 0, prevDrop = 0;
+                int zeroFrameStreak = 0;
+                bool stallRestartTriggered = false;
                 string curSpeed = "?";
                 var progSw = Stopwatch.StartNew();
 
@@ -271,6 +273,36 @@ public sealed class FFmpegService : IDisposable
                                 prevDrop = curDrop;
                                 progSw.Restart();
                                 DiagLog.Write($"ffmpeg +frame={dFrame} +dup={dDup} +drop={dDrop} yeni={yeni} speed={curSpeed}");
+
+                                // Video akışı donarsa (5 sn üst üste +frame=0) otomatik yeniden başlat
+                                if (curFrame > 0 && dFrame == 0)
+                                {
+                                    zeroFrameStreak++;
+                                    if (zeroFrameStreak >= 5 && !stallRestartTriggered && !_stopRequested)
+                                    {
+                                        stallRestartTriggered = true;
+                                        DiagLog.Write("FFMPEG VIDEO STALL DETECTED (5s frame=0) -> AUTO-RESTART");
+                                        _ = Task.Run(() =>
+                                        {
+                                            try
+                                            {
+                                                bool shouldRestart;
+                                                lock (_lock)
+                                                    shouldRestart = ReferenceEquals(_recorderProcess, proc) && !_stopRequested;
+                                                if (shouldRestart)
+                                                {
+                                                    StopRecording();
+                                                    StartRecording();
+                                                }
+                                            }
+                                            catch { }
+                                        });
+                                    }
+                                }
+                                else
+                                {
+                                    zeroFrameStreak = 0;
+                                }
                             }
                             break;
                     }
@@ -513,11 +545,6 @@ public sealed class FFmpegService : IDisposable
             if (wasapi.DesktopActive || wasapi.MicActive)
             {
                 sb.Append($"-thread_queue_size 2048 -f s16le -ar {wasapi.SampleRate} -ac {wasapi.Channels} -i \"{wasapi.PipePath}\" ");
-                if (wasapi.IsMultiTrack)
-                {
-                    sb.Append($"-thread_queue_size 2048 -f s16le -ar {wasapi.SampleRate} -ac {wasapi.Channels} -i \"{wasapi.DesktopPipePath}\" ");
-                    sb.Append($"-thread_queue_size 2048 -f s16le -ar {wasapi.SampleRate} -ac {wasapi.Channels} -i \"{wasapi.MicPipePath}\" ");
-                }
                 hasAudio = true;
             }
             else
@@ -530,7 +557,11 @@ public sealed class FFmpegService : IDisposable
         skippedWarning = warnings.Count > 0 ? string.Join(" ", warnings) : null;
 
         if (hasAudio && wasapi != null && wasapi.IsMultiTrack)
-            sb.Append("-map 0:v -map 1:a -map 2:a -map 3:a ");
+        {
+            // Tek 6-kanallı pipe'ı FFmpeg içinde deadlock olmadan 3 stereo AAC kanala böl
+            sb.Append("-filter_complex \"[1:a]asplit=3[s1][s2][s3];[s1]pan=stereo|c0=c0|c1=c1[amix];[s2]pan=stereo|c0=c2|c1=c3[adesk];[s3]pan=stereo|c0=c4|c1=c5[amic]\" ");
+            sb.Append("-map 0:v -map \"[amix]\" -map \"[adesk]\" -map \"[amic]\" ");
+        }
         else if (hasAudio)
             sb.Append("-map 0:v -map 1:a ");
         else
